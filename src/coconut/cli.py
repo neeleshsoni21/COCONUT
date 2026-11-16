@@ -138,13 +138,82 @@ def build_parser():
     rmsd.add_argument('--reference-chain')
     rmsd.add_argument('--model-chain')
     rmsd.add_argument('--by-order',action='store_true',help='requires verified residue correspondence')
+    # Plotting is intentionally an optional, post-processing-only layer.
+    plots=sub.add_parser('plot',help='export scientific plots from existing outputs (requires matplotlib)')
+    plot_sub=plots.add_subparsers(dest='plot_type',required=True)
+
+    al=plot_sub.add_parser('alignment',help='plot parallel/antiparallel candidate segments from scan TSV')
+    al.add_argument('--input',required=True,type=Path,help='scan output TSV')
+    al.add_argument('--out',required=True,type=Path,help='PNG/PDF/SVG figure')
+    al.add_argument('--orientation',choices=('both','parallel','antiparallel'),default='both')
+    al.add_argument('--chain',type=Path,help='optional selected-segment TSV overlay')
+    al.add_argument('--max-segments',type=int)
+
+    hm=plot_sub.add_parser('heatmaps',help='plot orientation-stratified amino-acid pair frequency heatmaps')
+    hm.add_argument('--data',required=True,type=Path,help='labeled CC+ folder or TSV')
+    hm.add_argument('--out-dir',required=True,type=Path)
+    hm.add_argument('--format',choices=('png','pdf','svg'),default='png')
+
+    ad=plot_sub.add_parser('density',help='plot descriptive atomic-density score distributions')
+    ad.add_argument('--data',required=True,type=Path)
+    ad.add_argument('--out',required=True,type=Path)
+
+    ds=plot_sub.add_parser('dataset',help='plot dimer-length and hex-pair-count distributions')
+    ds.add_argument('--data',required=True,type=Path)
+    ds.add_argument('--out',required=True,type=Path)
+
+    val=plot_sub.add_parser('validation',help='plot ROC, confusion, and class scores from OOF TSV')
+    val.add_argument('--oof',required=True,type=Path,help='cv_out_of_fold.tsv')
+    val.add_argument('--out-dir',required=True,type=Path)
+    val.add_argument('--data',type=Path,help='labeled CC+ folder or TSV for length plot')
+    val.add_argument('--format',choices=('png','pdf','svg'),default='png')
+
+    imp=plot_sub.add_parser('importance',help='plot precomputed feature-permutation importance TSV')
+    imp.add_argument('--input',required=True,type=Path)
+    imp.add_argument('--out',required=True,type=Path)
+    imp.add_argument('--top',type=int,default=20)
+
+    allp=plot_sub.add_parser('all',help='generate dataset, heatmap, ADS, OOF and optional scan plots')
+    allp.add_argument('--data',required=True,type=Path)
+    allp.add_argument('--oof',type=Path)
+    allp.add_argument('--scan',type=Path)
+    allp.add_argument('--out-dir',required=True,type=Path)
+    allp.add_argument('--format',choices=('png','pdf','svg'),default='png')
+
     return parser
 
 
 def main(argv=None):
     p=build_parser();args=p.parse_args(argv)
     try:
-        if args.command=='reproduce-manuscript':
+        if args.command=='plot':
+            from .plotting import (plot_alignment,plot_heatmaps,plot_density,
+                                   plot_dataset,plot_validation,plot_importance)
+            outputs=[]
+            if args.plot_type=='alignment':
+                outputs=[plot_alignment(args.input,args.out,orientation=args.orientation,
+                                        chain_tsv=args.chain,max_segments=args.max_segments)]
+            elif args.plot_type=='heatmaps':
+                outputs=plot_heatmaps(args.data,args.out_dir,fmt=args.format)
+            elif args.plot_type=='density':
+                outputs=[plot_density(args.data,args.out)]
+            elif args.plot_type=='dataset':
+                outputs=[plot_dataset(args.data,args.out)]
+            elif args.plot_type=='validation':
+                outputs=plot_validation(args.oof,args.out_dir,data=args.data,fmt=args.format)
+            elif args.plot_type=='importance':
+                outputs=[plot_importance(args.input,args.out,top=args.top)]
+            elif args.plot_type=='all':
+                out=args.out_dir
+                outputs=[plot_dataset(args.data,out/f'dataset_distributions.{args.format}'),
+                         plot_density(args.data,out/f'ads_density.{args.format}')]
+                outputs+=plot_heatmaps(args.data,out,fmt=args.format)
+                if args.oof:
+                    outputs+=plot_validation(args.oof,out/'validation',data=args.data,fmt=args.format)
+                if args.scan:
+                    outputs.append(plot_alignment(args.scan,out/f'alignment.{args.format}'))
+            for path in outputs:print(f'Wrote plot: {path}')
+        elif args.command=='reproduce-manuscript':
             report=reproduce_legacy_cv(out=args.out,folds=args.folds,jobs=args.jobs,seed=args.seed)
             for k,v in report['folds'].items():
                 print(f'{k}-fold historic: mean ACC={v["mean_fold_accuracy"]:.5f}, MCC={v["mean_fold_mcc"]:.5f}')

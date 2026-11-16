@@ -1,0 +1,100 @@
+# COCONUT plotting utilities (manuscript release add-on)
+
+These commands restore **plot generation from COCONUT data and results** without changing training, orientation classification, structural modeling, or existing reported metrics. They use **matplotlib** (an optional plotting-only dependency):
+
+```bash
+conda activate ccnut
+conda install -c conda-forge matplotlib -y
+```
+
+Run in the project root; no COCONUT package installation is needed.
+
+## Alignment maps — Fig. 5-style candidate segment plots
+
+First generate a scan with **enough candidates for a useful map**. `--top` is a limit on returned scored rows, so a map made from `--top 50` contains **only 50 candidates**; it is not an exhaustive alignment heatmap.
+
+```bash
+python run.py scan \
+  --model results/COCONUT_final_2026 \
+  --pcoil1 examples/2zta_pcoils.out \
+  --pcoil2 examples/2zta_pcoils.out \
+  --window 18 --top 1000 \
+  --out results/2zta_scan.tsv
+
+python run.py plot alignment \
+  --input results/2zta_scan.tsv \
+  --out results/figures/2zta_alignment.pdf
+```
+
+Parallel and antiparallel candidate windows appear in separate panels, both N-to-C axes. The figure uses the RF **orientation-class score**, not experimental binding affinity, thermodynamic stability or calibrated probability. An optional `--chain CHAIN.tsv` can overlay selected segments; it does not compute an optimal alignment.
+
+## Residue-pair interaction heatmaps — Fig. 2-style
+
+```bash
+python run.py plot heatmaps \
+  --data data/ccplus_legacy \
+  --out-dir results/figures --format pdf
+```
+
+Creates `parallel_residue_heatmaps.pdf`, `antiparallel_residue_heatmaps.pdf`, and `residue_pair_frequencies.tsv` with counts and per-pair-type normalized frequencies. These are **descriptive, orientation-labeled CC+ statistics** computed from the dataset; they are **not** fitted cross-validation-fold estimator outputs. They resemble the older heptad-pair plots conceptually but should not be labeled as numeric replicas without a figure-by-figure comparison.
+
+## Atomic-density score distributions — Fig. 1F-style
+
+```bash
+python run.py plot density \
+  --data data/ccplus_legacy \
+  --out results/figures/ads_density.pdf
+```
+
+A descriptive Scott-bandwidth KDE visualization for parallel/antiparallel `ada`/`dad` motifs; not a demonstration of statistical significance and not the fold-local KDE used for held-out classification.
+
+## Dataset composition — Fig. 1D/E-style
+
+```bash
+python run.py plot dataset \
+  --data data/ccplus_legacy \
+  --out results/figures/dataset_distributions.pdf
+```
+
+## Cross-validation ROC, confusion, score scatter, and length accuracy — Fig. 3-style
+
+```bash
+python run.py plot validation \
+  --oof results/manuscript_safe_model/cv_out_of_fold.tsv \
+  --data data/ccplus_legacy \
+  --out-dir results/figures/validation --format pdf
+```
+
+Outputs `roc_oof.pdf`, `confusion_oof.pdf`, `probability_oof.pdf`, and `length_accuracy_oof.pdf`. These come from **out-of-fold** probabilities and are **not** the original globally-precomputed-feature ROC figures. The label `OOF` is part of the filenames to avoid confusion.
+
+## One-command figure bundle
+
+```bash
+python run.py plot all \
+  --data data/ccplus_legacy \
+  --oof results/manuscript_safe_model/cv_out_of_fold.tsv \
+  --scan results/2zta_scan.tsv \
+  --out-dir results/figures --format pdf
+```
+
+You may omit `--scan` and/or `--oof`. Generated figures and TSVs go under `results/`, which the release's `.gitignore` ignores by default. You may also use `--format png` or `--format svg` for figure output.
+
+### Scientific limitations
+
+- These commands **do not alter or refit the machine-learning model**.
+- Outputs are new visualizations of the current revised pipeline. They cannot automatically replace the exact historical manuscript figures without reproducing original input semantics and comparing them.
+- `scan` generates **ranked windows** and optional heuristic chaining; the original v2 graph-based traceback has not been reimplemented identically.
+- Current model builds **idealized Cα-only** structures. The package does not generate a full-atom visualization from sequence alone; use PyMOL/ChimeraX for rendered molecular structures.
+- No figure from these commands is evidence of an independent external validation dataset.
+
+## Feature importance (optional)
+
+If you have separately computed `importance` scores using independent labeled evaluation examples, plot them with:
+
+```bash
+python run.py plot importance \
+  --input results/importance.tsv \
+  --out results/figures/importance.pdf --top 20
+```
+
+This chart is **not** generated from the model itself and does **not** claim that feature importance is experimentally validated. The input must be produced by `python run.py importance ...` on a suitable independent labeled dataset.
