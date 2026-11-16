@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coconut-coiledcoil"
+version = "1.0.0"
+description = "Reproducible coiled-coil orientation scoring and C-alpha structure modeling"
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{name = "Neelesh Soni"}, {name = "M. S. Madhusudhan"}]
+license = {text = "LGPL-3.0-or-later"}
+dependencies = ["numpy>=1.24", "scipy>=1.10", "scikit-learn>=1.3", "joblib>=1.3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "ruff>=0.6"]
+
+[project.scripts]
+coconut = "coconut.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100

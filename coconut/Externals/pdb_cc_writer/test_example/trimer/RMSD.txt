@@ -1,1 +1,0 @@
-RMSD Over all pairs: 0.519

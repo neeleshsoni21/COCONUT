@@ -1,0 +1,119 @@
+from collections import Counter
+from pathlib import Path
+import numpy as np
+import pytest
+from coconut.data import Dimer,read_ccplus,is_contiguous
+from coconut.features import hex_pairs,CoiledCoilFeatures
+from coconut.training import make_pipeline,cross_validate,compute_metrics
+from coconut.inference import predict_pair,load_pcoil,pcoil_windows,scan_alignments
+from coconut.geometry import CoiledCoilParameters,build_ca_model,write_ca_pdb
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def test_legacy_cc_dataset_counts():
+    rows=read_ccplus(ROOT/'data/ccplus_legacy',legacy_trim=True)
+    assert len(rows)==1149
+    assert Counter(d.label for d in rows)=={-1:897,1:252}
+    assert sum(len(hex_pairs(d,1)) for d in rows if d.label==1)==1516
+    assert sum(len(hex_pairs(d,-1)) for d in rows if d.label==-1)==3424
+
+
+def test_heptad_and_validation():
+    assert is_contiguous('abcdefgabcdef')
+    assert not is_contiguous('abadefg')
+    with pytest.raises(ValueError):Dimer('x','ACD','abc','ACL','aa')
+
+
+def test_feature_training_is_local():
+    rows=read_ccplus(ROOT/'data/ccplus_legacy')
+    subset=[d for d in rows if d.label==1][:16]+[d for d in rows if d.label==-1][:16]
+    y=[d.label for d in subset]
+    features=CoiledCoilFeatures().fit(subset,y)
+    X=features.transform(subset)
+    assert X.shape==(32,114)
+    assert np.isfinite(X).all()
+    assert np.allclose(X[:,:2].sum(axis=1),1.0)
+    assert features.training_stats_['dimers']==32
+    fresh=CoiledCoilFeatures().fit(subset[:8]+subset[16:24],[1]*8+[-1]*8)
+    assert fresh.training_stats_['dimers']==16
+    assert fresh.frequencies_['aa']!=features.frequencies_['aa']
+
+
+def test_training_and_group_cv():
+    rows=read_ccplus(ROOT/'data/ccplus_legacy')
+    subset=[d for d in rows if d.label==1][:22]+[d for d in rows if d.label==-1][:22]
+    # PDB-grouped across subset, with new features fit inside each fold
+    report=cross_validate(subset,folds=2,trees=5,jobs=1)
+    assert len(report['out_of_fold'])==len(subset)
+    assert report['group_by']=='pdb'
+    assert 0<=report['overall']['accuracy']<=1
+    model=make_pipeline(trees=5,jobs=1).fit(subset,[d.label for d in subset])
+    result=predict_pair(model,subset[0].seq1,subset[0].hep1,subset[0].seq2,subset[0].hep2)
+    assert 0<=result['p_parallel']<=1
+
+
+def test_paircoil_and_scanning():
+    data=load_pcoil(ROOT/'examples/2zta_pcoils.out')
+    assert data
+    assert pcoil_windows(data,window=18)
+
+
+def test_geometry_writes_ca_only(tmp_path):
+    params=CoiledCoilParameters(strands=3,radius_major=6.3)
+    seq='LQKDLNDKTEENNRL'
+    xyz=build_ca_model([seq]*3,params)
+    assert len(xyz)==3
+    assert all(x.shape==(len(seq),3) for x in xyz)
+    assert all(np.isfinite(x).all() for x in xyz)
+    path=tmp_path/'test.pdb'
+    write_ca_pdb(path,[seq]*3,xyz)
+    lines=path.read_text().splitlines()
+    assert len([x for x in lines if x.startswith('ATOM')])==len(seq)*3
+    assert {x[12:16].strip() for x in lines if x.startswith('ATOM')}=={'CA'}
+    assert lines[-1]=='END'
+
+
+def test_original_par_parameter_file():
+    param=CoiledCoilParameters.from_legacy_par(ROOT/'examples/standard_cc_trimer.par')
+    assert param.strands==3 and param.radius_major==6.3
+
+
+def test_ca_rmsd_identity_and_rotation():
+    from coconut.structure_compare import kabsch_rmsd,compare_pdb_ca
+    ref=np.array([[0.,0.,0.],[1.,2.,3.],[2.,-2.,1.],[5.,0.,1.]])
+    rot=np.array([[0.,-1.,0.],[1.,0.,0.],[0.,0.,1.]])
+    rmsd,aligned=kabsch_rmsd(ref,ref@rot+np.array([10.,5.,-2.]))
+    assert rmsd<1e-8
+    assert np.allclose(aligned,ref)
+
+
+def test_serialized_training_and_overlap_guard(tmp_path):
+    from coconut.training import train_model,load_model,check_external_overlap,predict_proba_parallel
+    from coconut.data import write_dimers_tsv,read_dimers_tsv
+    data=read_ccplus(ROOT/'data/ccplus_legacy')
+    subset=[d for d in data if d.label==1][:12]+[d for d in data if d.label==-1][:12]
+    model,_=train_model(subset,tmp_path,trees=5,jobs=1,cv=False)
+    loaded=load_model(tmp_path)
+    assert np.allclose(predict_proba_parallel(model,subset),
+                       predict_proba_parallel(loaded,subset))
+    assert (tmp_path/'training_index.tsv').exists()
+    assert (tmp_path/'model_metadata.json').exists()
+    overlap=check_external_overlap(tmp_path,subset)
+    assert len(overlap['same_ids'])==len(subset)
+    assert len(overlap['same_groups'])>0
+    write_dimers_tsv(subset,tmp_path/'input.tsv')
+    newer=read_dimers_tsv(tmp_path/'input.tsv',require_labels=True)
+    assert len(newer)==len(subset)
+
+
+def test_sliding_window_both_orientation_scores():
+    from coconut.inference import scan_alignments
+    records=read_ccplus(ROOT/'data/ccplus_legacy')
+    sample=[d for d in records if d.label==1][:14]+[d for d in records if d.label==-1][:14]
+    model=make_pipeline(trees=5,jobs=1).fit(sample,[d.label for d in sample])
+    pcoil=load_pcoil(ROOT/'examples/2zta_pcoils.out')
+    rows=scan_alignments(model,pcoil,pcoil,window=18,top=1000)
+    assert rows
+    assert {r['orientation'] for r in rows}=={'parallel','antiparallel'}
+    assert all(0<=r['score']<=1 for r in rows)
