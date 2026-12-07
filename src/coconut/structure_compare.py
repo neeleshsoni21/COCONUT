@@ -50,15 +50,27 @@ def compare_pdb_ca(reference: str|Path, model: str|Path,
         if len(xyz1)!=len(xyz2):
             raise ValueError('by-order needs equal CA counts; select matching chains/regions')
         ref,mod=xyz1,xyz2
+        matching='by-order'
     else:
-        # PDB chain IDs might differ; compare positions (including insertion
-        # code) on selected chains, never silently match sequence order.
-        index={ident[1]:i for i,ident in enumerate(ids2)}
-        matched=[(i,index[r[1]]) for i,r in enumerate(ids1) if r[1] in index]
-        if len(matched)<3:raise ValueError('Less than three residue-number matches. '
-                                            'Check chain IDs or use --by-order with verified sequences.')
+        chains1={chain for chain,_ in ids1}
+        chains2={chain for chain,_ in ids2}
+        if len(chains1)==len(chains2)==1:
+            keys1=[residue for _,residue in ids1]
+            keys2=[residue for _,residue in ids2]
+            matching='residue-number intersection'
+        else:
+            if chains1!=chains2:
+                raise ValueError('Chain IDs differ. Select one chain per file or use --by-order '
+                                 'with verified residue correspondence.')
+            keys1,keys2=ids1,ids2
+            matching='chain and residue-number intersection'
+        index={key:i for i,key in enumerate(keys2)}
+        matched=[(i,index[key]) for i,key in enumerate(keys1) if key in index]
+        if len(matched)<3:
+            raise ValueError('Less than three residue-number matches. '
+                             'Check chain IDs or use --by-order with verified sequences.')
         ref=np.array([xyz1[i] for i,_ in matched]);mod=np.array([xyz2[j] for _,j in matched])
     rmsd,_=kabsch_rmsd(ref,mod)
     return {'ca_rmsd_angstrom':rmsd,'n_ca_atoms':len(ref),
-            'matching':'by-order' if by_order else 'residue-number intersection',
+            'matching':matching,
             'reference_chain':reference_chain,'model_chain':model_chain}

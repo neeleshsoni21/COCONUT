@@ -38,9 +38,12 @@ Thumbs.db
 .secrets/
 secrets/
 *.local
+/local_commands.sh
 
 # Generated training outputs, evaluation files, scans, and models
 /results/
+/figures/
+/old-manuscript-plot/
 /outputs/
 /output/
 /checkpoints/
@@ -86,5 +89,6 @@ secrets/
 *.whl
 *.egg
 *.bak
+*.backup
 *.tmp
 *.temp

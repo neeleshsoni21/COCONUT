@@ -35,6 +35,7 @@ def build_parser():
 
     original=sub.add_parser('reproduce-manuscript',help='reproduce HISTORICAL reported RF metrics; global-feature leakage caveat')
     original.add_argument('--out',type=Path,default=Path('results/manuscript_reproduction'))
+    original.add_argument('--matrix',type=Path,help='original 114-feature matrix from the legacy archive')
     original.add_argument('--folds',type=int,nargs='+',choices=(2,5,10),default=[2,5,10])
     original.add_argument('--jobs',type=int,default=2)
     original.add_argument('--seed',type=int,default=1)
@@ -180,6 +181,16 @@ def build_parser():
     allp.add_argument('--out-dir',required=True,type=Path)
     allp.add_argument('--format',choices=('png','pdf','svg'),default='png')
 
+    manuscript=plot_sub.add_parser('manuscript',
+        help='reproduce legacy v2 manuscript plotting settings and restore original PDFs')
+    manuscript.add_argument('--legacy-zip',type=Path,required=True,
+        help='COCONUT_v2.zip or figure-only input ZIP containing archived plots and source distributions')
+    manuscript.add_argument('--data',type=Path,
+        help='optional data/ccplus_legacy for legacy-style Figure 1D/E')
+    manuscript.add_argument('--out-dir',type=Path,required=True)
+    manuscript.add_argument('--originals-only',action='store_true',
+        help='only recover byte-identical original v2 PDF panels; do not regenerate')
+
     return parser
 
 
@@ -190,6 +201,15 @@ def main(argv=None):
             from .plotting import (plot_alignment,plot_heatmaps,plot_density,
                                    plot_dataset,plot_validation,plot_importance)
             outputs=[]
+            if args.plot_type=='manuscript':
+                from .manuscript_plots import make_manuscript_figures
+                report=make_manuscript_figures(
+                    args.legacy_zip,args.out_dir,data_dir=args.data,
+                    originals_only=args.originals_only)
+                print(f"Recovered {report['archived_originals_n']} original figure PDFs")
+                print(f"Regenerated {report['regenerated_n']} legacy-styled plots")
+                print(f"Provenance: {args.out_dir / 'provenance.json'}")
+                return
             if args.plot_type=='alignment':
                 outputs=[plot_alignment(args.input,args.out,orientation=args.orientation,
                                         chain_tsv=args.chain,max_segments=args.max_segments)]
@@ -214,7 +234,8 @@ def main(argv=None):
                     outputs.append(plot_alignment(args.scan,out/f'alignment.{args.format}'))
             for path in outputs:print(f'Wrote plot: {path}')
         elif args.command=='reproduce-manuscript':
-            report=reproduce_legacy_cv(out=args.out,folds=args.folds,jobs=args.jobs,seed=args.seed)
+            report=reproduce_legacy_cv(out=args.out,folds=args.folds,jobs=args.jobs,
+                                       matrix=args.matrix,seed=args.seed)
             for k,v in report['folds'].items():
                 print(f'{k}-fold historic: mean ACC={v["mean_fold_accuracy"]:.5f}, MCC={v["mean_fold_mcc"]:.5f}')
             print('WARNING: Historic metrics use globally precomputed features; not leakage-free.')

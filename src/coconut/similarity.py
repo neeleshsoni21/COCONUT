@@ -4,7 +4,7 @@ This is not a general protein-homology detector or MMseqs2 replacement. Each
 coiled-coil chain is a short contiguous helix; we test ungapped overlap identity
 with a coverage constraint. A pair of dimers are linked if ANY strand is similar,
 plus all records from the same original PDB are linked. Transitive components
-are inseparable in cross-validation. See SEQUENCE_VALIDATION.md.
+are inseparable in cross-validation. See SCIENTIFIC_VALIDATION.md.
 """
 from __future__ import annotations
 from collections import defaultdict, Counter
@@ -83,7 +83,7 @@ class SequenceClusters:
 
 def cluster_dimers(records: list[Dimer], *, identity: float=.70,
                    coverage: float=.80, min_aligned: int=11) -> SequenceClusters:
-    """Group records by any-strand similarity AND identical PDB IDs.
+    """Link records by any-strand similarity, PDB ID, or supplied group.
 
     Exact-kmer candidate generation is lossless for the selected identity and
     overlap thresholds up to max 100 residues, per `_seed_length`.
@@ -93,12 +93,16 @@ def cluster_dimers(records: list[Dimer], *, identity: float=.70,
         raise ValueError('Invalid identity / coverage / min_aligned')
     uf=_UnionFind(len(records))
     pdb_first={}
+    group_first={}
     pdb_links=0
+    group_links=0
     for i,d in enumerate(records):
-        name=d.pdb_group
-        if name in pdb_first:
-            pdb_links+=int(uf.union(i,pdb_first[name]))
-        else:pdb_first[name]=i
+        prefix=d.id.split('_',1)[0]
+        is_pdb_id=len(prefix)==4 and prefix[0].isdigit() and prefix.isalnum()
+        name=prefix.lower() if is_pdb_id else d.pdb_group
+        pdb_links+=int(uf.union(i,pdb_first.setdefault(name,i)))
+        if d.group:
+            group_links+=int(uf.union(i,group_first.setdefault(d.group,i)))
     seq_to_record=defaultdict(list)
     for i,d in enumerate(records):
         for s in (d.seq1,d.seq2):seq_to_record[s].append(i)
@@ -149,7 +153,8 @@ def cluster_dimers(records: list[Dimer], *, identity: float=.70,
              'n_clusters':len(components), 'largest_cluster':sizes[0],
              'top_cluster_sizes':sizes[:15],
              'n_clusters_with_mixed_labels':group_classes.get('mixed',0),
-             'pdb_unions':pdb_links,'exact_sequence_unions':exact_links,
+             'pdb_unions':pdb_links,'supplied_group_unions':group_links,
+             'exact_sequence_unions':exact_links,
              'similarity_unions':similar_links}
     return SequenceClusters(ids,summary,{'component_sizes':sizes})
 

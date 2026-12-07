@@ -4,6 +4,8 @@ import csv
 import pytest
 
 pytest.importorskip('matplotlib')
+from matplotlib.colors import SymLogNorm
+from coconut import plotting
 from coconut.plotting import (plot_alignment, plot_heatmaps, plot_density,
                               plot_dataset, plot_validation, plot_importance)
 from coconut.cli import build_parser
@@ -28,13 +30,57 @@ def test_plot_subcommands_and_alignment(tmp_path):
         plot_alignment(bad,tmp_path/'bad.png')
 
 
-def test_dataset_plots(tmp_path):
+def test_dataset_plots(tmp_path, monkeypatch):
+    figures = {}
+    save = plotting._save
+
+    def capture(fig, output, dpi):
+        figures[Path(output).stem] = fig
+        return save(fig, output, dpi)
+
+    monkeypatch.setattr(plotting, '_save', capture)
     data=ROOT/'data/ccplus_legacy'
     for output in (plot_dataset(data,tmp_path/'dataset.png'),
                    plot_density(data,tmp_path/'density.png'),
                    *plot_heatmaps(data,tmp_path/'heatmaps')):
         assert output.exists() and output.stat().st_size>2000
-    assert (tmp_path/'heatmaps'/'residue_pair_frequencies.tsv').exists()
+    for axis in figures['dataset'].axes:
+        assert [bars.patches[0].get_label().split(' (')[0] for bars in axis.containers] == [
+            'Antiparallel', 'Parallel',
+        ]
+
+    with (tmp_path/'heatmaps'/'residue_pair_frequencies.tsv').open() as stream:
+        frequencies = {(row['orientation'], row['pair_type'], row['aa1'], row['aa2']): float(row['frequency'])
+                       for row in csv.DictReader(stream, delimiter='\t')}
+
+    density = figures['density'].axes[0]
+    assert len(density.collections) == 4
+    assert [text.get_text() for text in density.get_legend().get_texts()] == [
+        'Anti-parallel ada', 'Anti-parallel dad', 'Parallel ada', 'Parallel dad',
+    ]
+
+    norms = []
+    residue_order = 'AVILMFYWGPSTCNQHKRDE'
+    for orientation, pairs in [('parallel', ('aa', 'dd', 'eg', 'ag', 'de')),
+                               ('antiparallel', ('ad', 'ee', 'gg', 'ae', 'dg'))]:
+        figure = figures[f'{orientation}_residue_heatmaps']
+        panels = [axis for axis in figure.axes if axis.images]
+        assert len(panels) == 5
+        for axis, pair in zip(panels, pairs):
+            assert axis.get_xlabel() == f'Residue at heptad {pair[0]}'
+            assert axis.get_ylabel() == f'Residue at heptad {pair[1]}'
+            assert ''.join(t.get_text() for t in axis.get_xticklabels()) == residue_order
+            assert ''.join(t.get_text() for t in axis.get_yticklabels()) == residue_order
+            assert len(axis.lines) == 10  # Five chemical boundaries on each axis.
+            image = axis.images[0]
+            assert image.get_cmap().name == 'YlGnBu'
+            assert image.get_array().tolist() == [
+                [frequencies[orientation, pair, aa1, aa2] for aa1 in residue_order]
+                for aa2 in residue_order
+            ]
+            norms.append(image.norm)
+    assert isinstance(norms[0], SymLogNorm) and norms[0].linthresh == 1e-4
+    assert all(norm is norms[0] for norm in norms)
 
 
 def test_validation_and_importance(tmp_path):

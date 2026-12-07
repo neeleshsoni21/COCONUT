@@ -59,6 +59,14 @@ def test_paircoil_and_scanning():
     assert pcoil_windows(data,window=18)
 
 
+def test_paircoil_skips_unannotated_residues_in_windows(tmp_path):
+    path=tmp_path/'annotations.out'
+    path.write_text(''.join(f'{i} A {heptad} {confidence}\n'
+                            for i,(heptad,confidence) in enumerate(
+                                zip('abcdefgabcdefgabcdefgabcdefg', [1]*7+[0]+[1]*20),1)))
+    assert [w[:2] for w in pcoil_windows(load_pcoil(path),window=18)]==[(11,28)]
+
+
 def test_geometry_writes_ca_only(tmp_path):
     params=CoiledCoilParameters(strands=3,radius_major=6.3)
     seq='LQKDLNDKTEENNRL'
@@ -72,6 +80,10 @@ def test_geometry_writes_ca_only(tmp_path):
     assert len([x for x in lines if x.startswith('ATOM')])==len(seq)*3
     assert {x[12:16].strip() for x in lines if x.startswith('ATOM')}=={'CA'}
     assert lines[-1]=='END'
+    from coconut.structure_compare import compare_pdb_ca
+    comparison=compare_pdb_ca(path,path)
+    assert comparison['n_ca_atoms']==len(seq)*3
+    assert comparison['ca_rmsd_angstrom']==pytest.approx(0,abs=1e-8)
 
 
 def test_original_par_parameter_file():

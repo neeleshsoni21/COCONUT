@@ -1,92 +1,122 @@
-# COCONUT — manuscript support release (1.0.0)
+# COCONUT
 
-**This repository separates reproduction of the original COCONUT manuscript results from more conservative, leakage-aware validation.** They are different scientific protocols and **their statistics must not be interchanged**.
+COCONUT predicts parallel or antiparallel orientation for coiled-coil dimers with annotated heptad registers, scans pairs of sequences for candidate alignments, and builds idealized parallel Cα structures. The bundled CC+ dataset contains 1,149 labeled dimers and is ready for training.
 
-This release uses the original COCONUT v2 archive supplied by the authors, plus a modernized standard-Python/scikit-learn interface. The original algorithm's 114-feature **saved matrix** reproduces the reported Random Forest cross-validation values. The deployable refitted model uses **related but not numerically identical** feature calculations. It is not a claim of exact legacy parity, especially for graph-based alignment.
+## Setup
 
-## Setup — no COCONUT installation required
+Run these commands from the project directory. If you already have the `ccnut` environment, activate it and run the launcher.
 
 ```bash
-conda create -n ccnut python=3.11 -y
+conda env create -f environment.yml
 conda activate ccnut
-conda install -c conda-forge numpy scipy scikit-learn joblib pytest -y
-cd COCONUT
 python run.py --help
 ```
 
-The launcher imports from `src/coconut` automatically. Do **not** set `PYTHONPATH`, and do not install the wheel. Only the scientific Python dependencies are required.
-
-## A. Reproduce the historical manuscript classifier table
+## Run the bundled demo
 
 ```bash
-python run.py reproduce-manuscript --out results/manuscript_reproduction
-cat results/manuscript_reproduction/legacy_cv_report.json
+bash examples/run_demo.sh
 ```
 
-This reproduces the 2-, 5-, and 10-fold random-forest outcomes from the **archived globally precomputed** 114-feature matrix (1149 examples; 252 parallel, 897 antiparallel). The reported mean fold MCC values are approximately 0.8721, 0.8901, and 0.8850. **This is historic numerical reproduction, not evidence of independent or leakage-free prediction.** Do not cite it as an external test.
+The demo trains a model in `results/demo/`, prints an orientation prediction, and writes a 2ZTA scan and dimer and trimer Cα PDB files under `results/`. It trains a separate model for the grouped internal holdout and writes its metrics to `results/holdout/test_metrics.json`. With Matplotlib installed, it also exports PDF, PNG, and SVG figures to `results/figures/`. Pass an output directory, for example `bash examples/run_demo.sh results/demo-check`, to keep runs separate. The commands below can also be run individually.
 
-Read [MANUSCRIPT_REPRODUCIBILITY.md](MANUSCRIPT_REPRODUCIBILITY.md) and the reference code under `reference/legacy_v2/source/`.
-
-## B. Leakage-aware validation and retraining (recommended going forward)
+## Train or retrain a model
 
 ```bash
-python run.py train \
-  --data data/ccplus_legacy \
-  --out results/manuscript_safe_model \
-  --groups sequence \
-  --identity 0.70 --coverage 0.80 \
-  --folds 5 --trees 100 --seed 1 --jobs 2
+python run.py train --data data/ccplus_legacy --out results/demo --jobs 2
 ```
 
-The program loads **untrimmed, label-neutral** CC+ records, forms sequence-overlap groups, and within each cross-validation fold fits residue-pair frequency tables, atomic-density KDEs, and a 100-tree entropy-based Random Forest **using that fold's training structures only**. A final deployment model is separately refitted on all 1149 dimers. CV predictions come from the fold-specific models, **not** the full-data fitted model.
+The defaults are five sequence-grouped folds, 100 trees, and seed 1. Each fold fits its own residue frequencies, density estimators, and classifier. Training then refits a model on the full input dataset.
 
-A release test of the above workflow obtained **88.25%** sequence-cluster-grouped five-fold out-of-fold accuracy, **0.6711** MCC, and **0.9215** ROC-AUC; values can vary slightly with the scientific Python environment. The locally generated `cv_report.json` is the authoritative output for each run. Those are **not** a replacement for the original manuscript figures; the feature implementation, preprocessing, and evaluation protocol differ. See [SCIENTIFIC_VALIDATION.md](SCIENTIFIC_VALIDATION.md).
+| File in `results/demo/` | Contents |
+| --- | --- |
+| `coconut_model.joblib` | Model used by `predict`, `scan`, and `evaluate` |
+| `cv_report.json`, `cv_out_of_fold.tsv` | Cross-validation metrics and per-dimer scores |
+| `training_index.tsv`, `model_metadata.json` | Training IDs, settings, and software versions |
 
-The grouping criterion is a heuristic 70% ungapped identity and 80% shorter-strand coverage. It limits close-sequence overlap, **not all homology**. Labeled structural heptad/register assignments remain supplied; this is not fully blind orientation-plus-register inference.
-
-## C. Predict, scan and build
+To train on an updated dataset, pass a directory containing the eight CC+ files or a labeled TSV.
 
 ```bash
-python run.py predict \
-  --model results/manuscript_safe_model \
+python run.py train --data my_dimers.tsv --out results/my_model --jobs 2
+```
+
+The TSV uses tab-separated columns `id`, `seq1`, `hep1`, `seq2`, `hep2`, `label`, and optional `group`. Supply unique dimer IDs, equal-length N-to-C strands, one heptad letter `a`–`g` per residue, and labels `1` (parallel) or `-1` (antiparallel). Use `PDBID_segment` IDs for PDB-derived records and `group` to keep related records together.
+
+## Predict an orientation and scan for alignments
+
+```bash
+python run.py predict --model results/demo \
   --seq1 LLELLALLETFI --hep1 defgabcdefga \
   --seq2 LLELLALLETFI --hep2 defgabcdefga
 
-python run.py scan \
-  --model results/manuscript_safe_model \
-  --pcoil1 examples/2zta_pcoils.out \
-  --pcoil2 examples/2zta_pcoils.out \
-  --window 18 --top 50 \
-  --out results/2zta_scan.tsv
-
-python run.py build \
-  --sequence LQKDLNDKTEENNRL \
-  --strands 3 \
-  --parameters examples/standard_cc_trimer.par \
-  --out results/trimer.pdb
+python run.py scan --model results/demo \
+  --pcoil1 examples/2zta_pcoils.out --pcoil2 examples/2zta_pcoils.out \
+  --out results/2zta_windows.tsv
 ```
 
-`predict` requires known register and heptad strings. `scan` ranks both orientation hypotheses but uses a **new heuristic** for any optional chaining (`--chain`); it does **not** reproduce the original full graph traceback. `build` creates **idealized C-alpha-only parallel** helices, not an all-atom structure prediction. Predictions are orientation classifier scores, **not binding free energies**.
+`predict` prints JSON with orientation-class scores. `scan` reads position, amino acid, heptad, and confidence columns from the annotation files and writes ranked candidate windows to a TSV.
 
-## Data formats and reusing your current work
+## Generate structures
 
-- `data/ccplus_legacy/`: original eight CC+ dimer lists. Default loading in the release is label-neutral.
-- `python run.py prepare --input data/ccplus_legacy --out data/ccplus_neutral.tsv`: prepare a reusable, label-neutral TSV.
-- The previous-release files named `train_dimers.tsv` and `external_validation.tsv` were produced by a legacy-trimmed preprocessor and are intentionally not bundled here; **they are not the recommended source for new leakage-aware manuscript claims**. Keep them for comparison and previous analyses.
-- Output artifacts: `coconut_model.joblib`, `cv_report.json`, `cv_out_of_fold.tsv`, `training_index.tsv`, `model_metadata.json`. They are generated in `results/` and are not committed to Git. Only load trusted `.joblib` files.
-- For structure-overlap checks: `python run.py audit-similarity --help`.
-- Optional `ablate` / `benchmark-bias` subcommands remain available as **research diagnostics** and are not used for manuscript reproduction or deployment.
+```bash
+python run.py build --sequence LQKDLNDKTEENNRL \
+  --parameters examples/standard_cc_dimer.par --out results/dimer_ca.pdb
 
-## Tests
+python run.py build --sequence LQKDLNDKTEENNRL \
+  --parameters examples/standard_cc_trimer.par --out results/trimer_ca.pdb
+```
+
+The parameter file specifies geometry, strand count, and register. The output is an idealized parallel Cα PDB. Use `python run.py rmsd --help` to compare it with a reference structure.
+
+## Evaluate a test dataset
+
+For an existing labeled test TSV, audit it against the data used to train the model.
+
+```bash
+python run.py audit-similarity --train data/ccplus_legacy --test test_dimers.tsv \
+  --out results/test_overlap.json
+```
+
+Use a test set with `holdout_dimers_linked_to_training` equal to `0` in the audit report.
+
+```bash
+python run.py evaluate --model results/demo --data test_dimers.tsv \
+  --out results/test_metrics.json
+```
+
+If you trained on your own data, use that input and model directory in the two commands.
+
+### Try evaluation with the bundled data
+
+This example creates an internal holdout by setting aside about 20% of the PDB and sequence groups before training a separate model. All files are generated under `results/holdout/`.
+
+```bash
+python run.py prepare --input data/ccplus_legacy --out results/holdout/all_dimers.tsv
+python run.py cluster --data results/holdout/all_dimers.tsv --out results/holdout/clusters.tsv
+python scripts/make_ccnut_validation_split.py --input results/holdout/all_dimers.tsv \
+  --clusters results/holdout/clusters.tsv --out-dir results/holdout
+python run.py audit-similarity --train results/holdout/train_dimers.tsv \
+  --test results/holdout/heldout_dimers.tsv --out results/holdout/test_overlap.json
+python run.py train --data results/holdout/train_dimers.tsv --out results/holdout/model --jobs 2
+python run.py evaluate --model results/holdout/model --data results/holdout/heldout_dimers.tsv \
+  --out results/holdout/test_metrics.json
+```
+
+## Run the software tests
 
 ```bash
 python -m pytest -q
 ```
 
-## Licensing and provenance
+See [validation details](SCIENTIFIC_VALIDATION.md), [optional plotting commands](PLOTTING.md), and [manuscript reproducibility](MANUSCRIPT_REPRODUCIBILITY.md) for reference. COCONUT is available under the GNU Lesser General Public License, version 3 or later. See [COPYING.LESSER](COPYING.LESSER).
 
-The original software and archive include the GNU Lesser General Public License version 3 or later; see `COPYING.LESSER` and `COPYING`. The GitHub source tree keeps the historical v2 source, original 114-feature matrix, and SHA-256 provenance manifest under `reference/legacy_v2/`. Additional legacy saved estimators and score tables are available in the complete manuscript-release archive rather than committed as generated files. The new files preserve authorship attribution and are supplied for academic research; software readiness does not imply that every manuscript structural example has been independently reconstructed or checked.
+## Build the HTML documentation
 
-## GitHub release / repository layout
+Run from the project directory with the `ccnut` environment active.
 
-The repository intentionally ignores generated `results/` and binary models. Keep the bundled `data/ccplus_legacy/` and `reference/legacy_v2/CC_dataset_dimers_RF_scores.txt` because the documented retraining and historical reproduction commands require them. See [GITHUB_RELEASE_GUIDE.md](GITHUB_RELEASE_GUIDE.md) for updating the existing repository while keeping the legacy tag and Git history.
+```bash
+python -m pip install sphinx sphinx-rtd-theme
+make -C docs html
+```
+
+Open `docs/build/html/index.html` to browse the generated documentation.

@@ -17,6 +17,23 @@ from .data import read_ccplus, read_dimers_tsv
 from .features import AA_ORDER, CATEGORIES, hex_pairs, pair_counts
 
 
+_PAPER_PLOT_STYLE = {
+    'font.family': 'sans-serif',
+    'font.sans-serif': ['Arial', 'DejaVu Sans'],
+    'pdf.fonttype': 42,
+}
+
+# A fixed side-chain grouping for both axes, independent of observed frequencies.
+_HEATMAP_RESIDUE_GROUPS = (
+    ('Aliphatic', 'AVILM', '#206449'),
+    ('Aromatic', 'FYW', '#6B4386'),
+    ('Gly / Pro', 'GP', '#6F571D'),
+    ('Polar uncharged', 'STCNQ', '#186083'),
+    ('Basic', 'HKR', '#A24219'),
+    ('Acidic', 'DE', '#993353'),
+)
+
+
 def _mpl():
     # Headless image/PDF creation on remote machines and CI.
     import matplotlib
@@ -135,44 +152,88 @@ def _pair_matrices(records):
 def plot_heatmaps(data, output_dir, *, fmt='png', dpi=180):
     """Generate descriptive per-heptad pair frequency maps from labeled data.
 
-    These are independently counted from known structural orientations, NOT
-    frequencies learned during held-out cross-validation. The same logarithmic
-    color scale is applied to all panels for meaningful visual comparison.
+    Both orientations share a symmetric log scale and a fixed chemical order
+    on both axes. The TSV records the underlying frequencies in residue order.
     """
     if fmt not in ('png','pdf','svg'):raise ValueError('fmt must be png, pdf or svg')
-    records=_records(data)
-    counts=_pair_matrices(records)
-    panel_types={1:('aa','dd','ag','de','eg'),-1:('ad','ae','dg','ee','gg')}
-    outdir=Path(output_dir);outdir.mkdir(parents=True,exist_ok=True)
-    plt,colors,_=_mpl()
-    norm=colors.LogNorm(vmin=1e-4,vmax=1)
-    result=[]
-    rows=[]
-    for ori,names in panel_types.items():
-        fig,axs=plt.subplots(1,5,figsize=(18,4.2),layout='constrained')
-        for ax,cat in zip(axs,names):
-            count=counts[ori][cat]
-            total=int(count.sum())
-            prob=count/total if total else np.zeros_like(count,dtype=float)
-            view=np.ma.masked_less_equal(prob,0)
-            im=ax.imshow(view,origin='lower',interpolation='nearest',cmap='viridis',norm=norm)
-            ax.set_title(f'{cat[0]}–{cat[1]} (n={total})')
-            ax.set_xticks(np.arange(20));ax.set_xticklabels(list(AA_ORDER),fontsize=6,rotation=90)
-            ax.set_yticks(np.arange(20));ax.set_yticklabels(list(AA_ORDER),fontsize=6)
-            ax.set_xlabel('Residue on strand 2')
-            if ax is axs[0]:ax.set_ylabel('Residue on strand 1')
-            for i,a in enumerate(AA_ORDER):
-                for j,b in enumerate(AA_ORDER):
-                    rows.append({'orientation':'parallel' if ori==1 else 'antiparallel',
-                                 'pair_type':cat,'aa1':a,'aa2':b,
-                                 'count':int(count[i,j]),'frequency':float(prob[i,j])})
-        fig.colorbar(im,ax=list(axs),shrink=.72,label='Within-pair-type frequency (log scale)')
-        label='parallel' if ori==1 else 'antiparallel'
-        fig.suptitle(f'{label.capitalize()} dimer residue-pair distributions — descriptive CC+ data')
-        result.append(_save(fig,outdir/f'{label}_residue_heatmaps.{fmt}',dpi))
-    with (outdir/'residue_pair_frequencies.tsv').open('w',newline='') as f:
-        w=csv.DictWriter(f,fieldnames=['orientation','pair_type','aa1','aa2','count','frequency'],delimiter='\t')
-        w.writeheader();w.writerows(rows)
+    counts = _pair_matrices(_records(data))
+    orientations = {1: 'parallel', -1: 'antiparallel'}
+    pair_types = {1: ('aa', 'dd', 'ag', 'de', 'eg'), -1: ('ad', 'ae', 'dg', 'ee', 'gg')}
+    panel_order = {1: ('aa', 'dd', 'eg', 'ag', 'de'), -1: ('ad', 'ee', 'gg', 'ae', 'dg')}
+    contact_pairs = {1: ('a-a, d-d', 'a-g, d-e', 'e-g'), -1: ('a-d', 'a-e, d-g', 'e-e, g-g')}
+    outdir = Path(output_dir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    plt, colors, _ = _mpl()
+
+    frequencies = {}
+    rows = []
+    for orientation, label in orientations.items():
+        for pair in pair_types[orientation]:
+            count = counts[orientation][pair]
+            total = int(count.sum())
+            probability = count / total if total else np.zeros_like(count, dtype=float)
+            frequencies[orientation, pair] = probability
+            for i, aa1 in enumerate(AA_ORDER):
+                for j, aa2 in enumerate(AA_ORDER):
+                    rows.append({'orientation': label, 'pair_type': pair, 'aa1': aa1, 'aa2': aa2,
+                                 'count': int(count[i, j]), 'frequency': float(probability[i, j])})
+
+    peak = max(float(matrix.max()) for matrix in frequencies.values())
+    norm = colors.SymLogNorm(linthresh=1e-4, vmin=0, vmax=max(.1, peak))
+    residue_order = ''.join(residues for _, residues, _ in _HEATMAP_RESIDUE_GROUPS)
+    order = [AA_ORDER.index(residue) for residue in residue_order]
+    ticks = np.arange(len(order))
+    tick_colors = [color for _, residues, color in _HEATMAP_RESIDUE_GROUPS for _ in residues]
+    boundaries = np.cumsum([len(residues) for _, residues, _ in _HEATMAP_RESIDUE_GROUPS])[:-1] - .5
+    result = []
+    with plt.rc_context(_PAPER_PLOT_STYLE):
+        for orientation, label in orientations.items():
+            fig, axes = plt.subplots(2, 3, figsize=(9.6, 6.35), layout='constrained')
+            for axis, pair in zip(axes.flat, panel_order[orientation]):
+                # Matrix rows are the first heptad, which is the horizontal axis in the paper.
+                grouped = frequencies[orientation, pair][np.ix_(order, order)]
+                image = axis.imshow(grouped.T, origin='lower',
+                                    interpolation='nearest', cmap='YlGnBu', norm=norm)
+                axis.set_xticks(ticks, list(residue_order), fontsize=8)
+                axis.set_yticks(ticks, list(residue_order), fontsize=8, rotation=90, va='center')
+                for labels in (axis.get_xticklabels(), axis.get_yticklabels()):
+                    for tick, color in zip(labels, tick_colors):
+                        tick.set_color(color)
+                for boundary in boundaries:
+                    axis.axvline(boundary, color='#28394A', lw=.5, alpha=.6)
+                    axis.axhline(boundary, color='#28394A', lw=.5, alpha=.6)
+                axis.set_xlabel(f'Residue at heptad {pair[0]}', fontsize=9, labelpad=3)
+                axis.set_ylabel(f'Residue at heptad {pair[1]}', fontsize=9, labelpad=3)
+                axis.tick_params(length=2, pad=2)
+                for spine in axis.spines.values():
+                    spine.set_visible(False)
+
+            key = axes[1, 2]
+            key.set_axis_off()
+            color_axis = key.inset_axes([.025, .06, .052, .88])
+            bar = fig.colorbar(image, cax=color_axis, ticks=[0, 1e-4, 1e-3, 1e-2, .1])
+            bar.ax.set_ylabel('Probability', fontsize=9, labelpad=3)
+            bar.ax.tick_params(labelsize=8, length=2)
+            bar.outline.set_visible(False)
+            key.text(.36, .95, 'Residue groups', fontsize=10, fontweight='bold', va='top')
+            for i, (group, residues, color) in enumerate(_HEATMAP_RESIDUE_GROUPS):
+                key.text(.36, .83 - i*.08, f'{group}  {residues}', fontsize=8.5, color=color, va='top')
+
+            key.text(.36, .27, 'Heptad-pair interactions', fontsize=10, fontweight='bold', va='top')
+            contacts = ('Hydrophobic core', 'Core-adjacent', 'Peripheral')
+            for y, contact, pairs in zip((.17, .10, .03), contacts, contact_pairs[orientation]):
+                key.text(.36, y, f'{contact}  {pairs}', fontsize=8.5, va='top')
+
+            title = 'A   Parallel' if orientation == 1 else 'B   Antiparallel'
+            fig.suptitle(f'{title} coiled-coil dimer residue-pair distributions',
+                         x=.038, ha='left', fontsize=13)
+            result.append(_save(fig, outdir / f'{label}_residue_heatmaps.{fmt}', dpi))
+
+    with (outdir / 'residue_pair_frequencies.tsv').open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=['orientation', 'pair_type', 'aa1', 'aa2',
+                                                  'count', 'frequency'], delimiter='\t')
+        writer.writeheader()
+        writer.writerows(rows)
     return result
 
 
@@ -185,33 +246,36 @@ def plot_density(data, output, *, dpi=180):
             for h in hex_pairs(d,d.label):by_key[(d.label,h.kind)].append(h.density)
     plt,_,_=_mpl()
     from scipy.stats import gaussian_kde
-    fig,ax=plt.subplots(figsize=(8,5),layout='constrained')
-    styles={(1,'ada'):('Parallel ada','#e07a69','-'),
-            (1,'dad'):('Parallel dad','#c15341','--'),
-            (-1,'ada'):('Antiparallel ada','#5d89bc','-'),
-            (-1,'dad'):('Antiparallel dad','#2c5d99','--')}
+    styles = {
+        (-1, 'ada'): ('Anti-parallel ada', 'cornflowerblue'),
+        (-1, 'dad'): ('Anti-parallel dad', 'turquoise'),
+        (1, 'ada'): ('Parallel ada', 'olivedrab'),
+        (1, 'dad'): ('Parallel dad', 'lightsalmon'),
+    }
     vals=[x for arr in by_key.values() for x in arr]
     if not vals:raise ValueError('No valid ADS hex pairs found')
     lo,hi=min(vals),max(vals)
     pad=max(1,(hi-lo)*.12)
     grid=np.linspace(lo-pad,hi+pad,350)
-    for key,(label,color,ls) in styles.items():
-        arr=np.asarray(by_key.get(key,[]),dtype=float)
-        if len(arr)<2:continue
-        try:
-            kde=gaussian_kde(arr,bw_method='scott')
-            density=kde(grid)
-        except np.linalg.LinAlgError:
-            # All values identical: draw histogram, not a fabricated KDE.
-            ax.axvline(arr[0],ls=ls,color=color,label=f'{label} (constant; n={len(arr)})')
-            continue
-        ax.plot(grid,density,ls=ls,color=color,lw=2,label=f'{label} (n={len(arr)})')
-    ax.axvline(0,color='grey',lw=.75)
-    ax.set_xlabel('Atomic density score (heuristic, arbitrary units)')
-    ax.set_ylabel('Estimated density')
-    ax.set_title('Coiled-coil ADS distributions — descriptive CC+ data')
-    ax.legend(fontsize=9)
-    return _save(fig,output,dpi)
+    with plt.rc_context(_PAPER_PLOT_STYLE):
+        fig, ax = plt.subplots(figsize=(5, 4), layout='constrained')
+        for key, (label, color) in styles.items():
+            arr = np.asarray(by_key.get(key, []), dtype=float)
+            if len(arr) < 2:
+                continue
+            try:
+                density = gaussian_kde(arr, bw_method='scott')(grid)
+            except np.linalg.LinAlgError:
+                # Constant samples have no continuous KDE.
+                ax.axvline(arr[0], color=color, label=f'{label} (constant)')
+                continue
+            ax.fill_between(grid, density, color=color, alpha=.4, linewidth=0, label=label)
+            ax.plot(grid, density, color='gray', lw=.65)
+
+        ax.set(xlabel='ada/dad atomic density', ylabel='Density', title='Atomic density scores',
+               xlim=(min(-4, lo), max(4, hi)), ylim=(0, None))
+        ax.legend(loc='upper left', frameon=False, fontsize=9)
+        return _save(fig, output, dpi)
 
 
 def plot_dataset(data, output, *, dpi=180):
@@ -220,7 +284,7 @@ def plot_dataset(data, output, *, dpi=180):
     fig,ax=plt.subplots(1,2,figsize=(11,4.5),layout='constrained')
     colors={1:'#55a69b',-1:'#d88780'}
     names={1:'Parallel',-1:'Antiparallel'}
-    for ori in (1,-1):
+    for ori in (-1, 1):
         subset=[d for d in records if d.label==ori]
         lengths=[len(d.seq1) for d in subset]
         hex_counts=[len(hex_pairs(d,ori)) for d in subset]

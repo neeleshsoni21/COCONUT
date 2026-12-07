@@ -8,9 +8,19 @@ The original COCONUT v2 archive supplied with the manuscript includes:
 - `CC_dataset_dimers_RF_scores.txt` with **114 precomputed features per dimer** and labels.
 - The historical `Core/ml_prediction.py` using `StratifiedKFold`, `random_state=1`, 100 estimators, bootstrap resampling, and entropy splitting.
 
-`python run.py reproduce-manuscript` repeats the classifier stage using **exactly this archived feature matrix**, not features recomputed from a newer approximation. The source matrix, original scripts, and saved frequency/KDE assets are retained as a read-only reference in `reference/legacy_v2`. The provenance file records the SHA-256 checksum of the original matrix.
+`python run.py reproduce-manuscript --matrix PATH` repeats the classifier stage on the archived feature matrix. Obtain the matrix and original scripts from the `legacy-before-v1.0.0` tag. The report records the matrix SHA-256 and scikit-learn version.
 
-## Reproduced values
+From a Git checkout with the tag available, run these commands.
+
+```bash
+mkdir -p results/manuscript_reproduction
+git show legacy-before-v1.0.0:coconut/src/Models/DatasetScores/CC_dataset_dimers_RF_scores.txt \
+  > results/manuscript_reproduction/legacy_matrix.txt
+python run.py reproduce-manuscript --matrix results/manuscript_reproduction/legacy_matrix.txt \
+  --out results/manuscript_reproduction
+```
+
+## Historical reported values
 
 | CV | Mean fold accuracy | Mean fold MCC |
 |--|--:|--:|
@@ -20,7 +30,7 @@ The original COCONUT v2 archive supplied with the manuscript includes:
 
 The 10-fold pooled confusion matrix (actual AP/P in rows, predicted AP/P in columns) is `[[880, 17], [28, 224]]`.
 
-These are **the historical reported statistics**, accurately reproduced under their original computational conditions. They are **not** a new evaluation. In particular:
+With the tagged matrix and scikit-learn 1.9.1, a rerun gave mean fold MCCs of 0.8702, 0.8619, and 0.8783. Use the archived numbers as historical results and record the environment for any rerun. In particular:
 
 1. The saved dataset-wide feature matrix uses residue pair frequencies and atomic-density KDEs fitted before fold separation. Its cross-validation estimates can be optimistic because the held-out fold contributed to feature estimation.
 2. The original dataset-preprocessing code uses the known orientation label for terminal trimming of 366 of the 1,149 dimers; that is unsuitable for blind inference unless an equivalent label-neutral procedure is specified.

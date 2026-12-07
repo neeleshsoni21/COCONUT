@@ -38,7 +38,7 @@ def load_pcoil(path: str | Path, *, cutoff: float = 0.2) -> list[Residue]:
     """Read legacy four-column Paircoil/PCOIL: position amino-acid heptad probability.
 
     Rows below cutoff are marked unannotated, not assigned a guessed heptad.
-    For other PCOIL variants use `coconut prepare` to create standard TSV.
+    Normalize other PCOIL variants to these columns with '#' comment headers.
     """
     out=[]
     for lineno,line in enumerate(Path(path).read_text().splitlines(),1):
@@ -63,7 +63,7 @@ def pcoil_windows(residues: list[Residue], *, window: int=18):
         if v[0].heptad not in 'ad':continue
         if any(b.index!=a.index+1 for a,b in zip(v,v[1:])):continue
         h=''.join(a.heptad for a in v)
-        if not is_contiguous(h):continue
+        if '-' in h or not is_contiguous(h):continue
         out.append((v[0].index,v[-1].index,''.join(a.aa for a in v),h))
     return out
 

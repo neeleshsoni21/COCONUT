@@ -30,6 +30,16 @@ def test_similarity_is_coverage_aware_and_label_free():
     assert audit['holdout_dimers_linked_to_training']==2
 
 
+def test_sequence_groups_keep_original_pdb_and_supplied_groups():
+    rows=[dimer('1abc_1','AAAAAAAAAAA',group='one'),
+          dimer('1ABC_2','EEEEEEEEEEE',group='two'),
+          dimer('2xyz_1','KKKKKKKKKKK',group='two'),
+          dimer('3xyz_1','LLLLLLLLLLL',group='three')]
+    clusters=cluster_dimers(rows)
+    assert clusters.ids[0]==clusters.ids[1]==clusters.ids[2]
+    assert clusters.ids[3]!=clusters.ids[0]
+
+
 def test_ablation_identical_folds_and_artifacts(tmp_path):
     all_rows=read_ccplus(ROOT/'data/ccplus_legacy')
     records=[d for d in all_rows if d.label==1][:18]+[d for d in all_rows if d.label==-1][:18]
