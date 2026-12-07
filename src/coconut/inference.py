@@ -8,6 +8,9 @@ from .data import Dimer, is_contiguous
 from .training import predict_proba_parallel
 
 
+PCOILS_WINDOWS = (14, 21, 28)
+
+
 def predict_pair(model, seq1: str, hep1: str, seq2: str, hep2: str,
                  *, id: str='query', ambiguity: float=0.1) -> dict:
     """Predict orientation of an annotated, equal-length, specified register.
@@ -34,21 +37,38 @@ class Residue:
     confidence: float
 
 
-def load_pcoil(path: str | Path, *, cutoff: float = 0.2) -> list[Residue]:
-    """Read four-column Paircoil/PCOILS annotations in position order.
-
-    The columns are position, amino acid, heptad, and confidence. Rows below
-    the cutoff are marked unannotated.
-    """
+def load_pcoil(path: str | Path, *, cutoff: float = 0.2,
+               pcoils_window: int = 21) -> list[Residue]:
+    """Read single-window annotations or a three-window MPI PCOILS ProbList."""
+    if pcoils_window not in PCOILS_WINDOWS:
+        raise ValueError(f'PCOILS window must be one of {PCOILS_WINDOWS}')
+    pcoils_header = ['position', 'residue'] + [f'{field}_{window}' for window in PCOILS_WINDOWS
+                                              for field in ('heptad', 'probability')]
+    columns = 4
+    heptad_column = 2
+    in_server_header = False
+    first_row = True
     out=[]
-    for lineno,line in enumerate(Path(path).read_text().splitlines(),1):
+    for lineno,line in enumerate(Path(path).read_text(encoding='utf-8-sig').splitlines(),1):
         t=line.split()
         if not t or line.lstrip().startswith('#'):continue
-        if len(t)<4:raise ValueError(f'{path}:{lineno}: expected 4 columns')
-        try: pos=int(t[0]);p=float(t[3])
+        if first_row:
+            first_row = False
+            in_server_header = t[0] == 'PCOILS' and len(t) == 2 and t[1].startswith('v')
+            if in_server_header or t == pcoils_header:
+                columns = len(pcoils_header)
+                heptad_column = 2 + 2 * PCOILS_WINDOWS.index(pcoils_window)
+                continue
+        if in_server_header and not t[0].isdigit():
+            continue
+        in_server_header = False
+        if len(t) < columns or (columns == 8 and len(t) != columns):
+            raise ValueError(f'{path}:{lineno}: expected {columns} columns')
+        try: pos=int(t[0]);p=float(t[heptad_column + 1])
         except ValueError as e:raise ValueError(f'{path}:{lineno}: invalid numeric field') from e
-        heptad=t[2].lower() if p>=cutoff else '-'
-        if heptad not in 'abcdefg-':raise ValueError(f'{path}:{lineno}: bad heptad')
+        heptad=t[heptad_column].lower() if p>=cutoff else '-'
+        if len(heptad) != 1 or heptad not in 'abcdefg-':
+            raise ValueError(f'{path}:{lineno}: bad heptad')
         out.append(Residue(pos,t[1].upper(),heptad,p))
     if not out:raise ValueError(f'{path}: no Paircoil annotations')
     return sorted(out,key=lambda x:x.index)

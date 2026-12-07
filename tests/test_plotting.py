@@ -1,6 +1,7 @@
 """Plotting never fits/scorers model; it only reads existing data/TSV."""
 from pathlib import Path
 import csv
+import numpy as np
 import pytest
 
 pytest.importorskip('matplotlib')
@@ -9,6 +10,8 @@ from coconut import plotting
 from coconut.plotting import (plot_alignment, plot_heatmaps, plot_density,
                               plot_dataset, plot_validation, plot_importance)
 from coconut.cli import build_parser
+from coconut.data import read_ccplus
+from coconut.features import CoiledCoilFeatures
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -84,8 +87,13 @@ def test_dataset_plots(tmp_path, monkeypatch):
     density = figures['density'].axes[0]
     assert len(density.collections) == 4
     assert [text.get_text() for text in density.get_legend().get_texts()] == [
-        'Anti-parallel ada', 'Anti-parallel dad', 'Parallel ada', 'Parallel dad',
+        'Antiparallel ada-dad', 'Antiparallel dad-ada', 'Parallel ada', 'Parallel dad',
     ]
+    features = CoiledCoilFeatures(pool_antiparallel_ads=False).fit(read_ccplus(data))
+    groups = ((-1, 'ada'), (-1, 'dad'), (1, 'ada'), (1, 'dad'))
+    for line, key in zip(density.lines, groups, strict=True):
+        expected = np.exp(features.kde_[key].score_samples(line.get_xdata()[:, None]))
+        np.testing.assert_allclose(line.get_ydata(), expected)
 
     norms = []
     residue_order = 'AVILMFYWGPSTCNQHKRDE'

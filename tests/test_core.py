@@ -90,6 +90,25 @@ def test_paircoil_skips_unannotated_residues_in_windows(tmp_path):
     assert [w[:2] for w in pcoil_windows(load_pcoil(path),window=18)]==[(11,28)]
 
 
+def test_mpi_pcoils_reads_each_probability_and_register_column(tmp_path):
+    rows = '62 I a 0.842 d 0.040 d 0.251\n88 L d 0.047 d 0.461 d 0.190\n'
+    raw = tmp_path / 'problist.out'
+    raw.write_text('PCOILS v1.0.1\nInput Matrix : MTIDK\nUsing weights\n'
+                   'Input Sequence:\n>1DKG_GrpE\nIL\n\n' + rows)
+    table = tmp_path / 'normalized.tsv'
+    table.write_text('position residue heptad_14 probability_14 heptad_21 probability_21 '
+                     'heptad_28 probability_28\n' + rows)
+    expected = {14: [('a', 0.842), ('-', 0.047)],
+                21: [('-', 0.040), ('d', 0.461)],
+                28: [('d', 0.251), ('-', 0.190)]}
+    for window, fields in expected.items():
+        annotations = load_pcoil(raw, pcoils_window=window)
+        assert annotations == load_pcoil(table, pcoils_window=window)
+        assert [(r.index, r.aa) for r in annotations] == [(62, 'I'), (88, 'L')]
+        assert [(r.heptad, r.confidence) for r in annotations] == fields
+    assert load_pcoil(raw) == load_pcoil(raw, pcoils_window=21)
+
+
 def test_geometry_writes_ca_only(tmp_path):
     params=CoiledCoilParameters(strands=3,radius_major=6.3)
     seq='LQKDLNDKTEENNRL'

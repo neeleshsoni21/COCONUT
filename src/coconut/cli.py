@@ -8,7 +8,8 @@ from collections import Counter
 from . import __version__
 from .data import read_ccplus,read_dimers_tsv,write_dimers_tsv
 from .training import train_model,load_model,evaluate_model,check_external_overlap
-from .inference import predict_pair,load_pcoil,scan_alignments,chain_alignments,write_alignment_tsv
+from .inference import (PCOILS_WINDOWS, predict_pair, load_pcoil, scan_alignments,
+                        chain_alignments, write_alignment_tsv)
 from .geometry import CoiledCoilParameters,build_ca_model,write_ca_pdb
 from .structure_compare import compare_pdb_ca
 from .interpretation import independent_permutation_importance,write_importance_tsv
@@ -104,7 +105,9 @@ def build_parser():
     scan.add_argument('--pcoil2',required=True,type=Path)
     scan.add_argument('--out',type=Path)
     scan.add_argument('--cutoff',type=float,default=0.2)
-    scan.add_argument('--window',type=int,default=18)
+    scan.add_argument('--pcoils-window',type=int,choices=PCOILS_WINDOWS,default=21,
+                      help='PCOILS probability column for MPI ProbList input (default: 21)')
+    scan.add_argument('--window',type=int,default=18,help='COCONUT candidate length (default: 18)')
     scan.add_argument('--top',type=int,default=50)
     scan.add_argument('--max-candidates',type=int,default=10000)
     scan.add_argument('--chain',choices=('parallel','antiparallel'),help='heuristic nonoverlapping chain')
@@ -324,8 +327,8 @@ def main(argv=None):
                     ambiguity=args.ambiguity),indent=2))
         elif args.command=='scan':
             model=load_model(args.model)
-            data1=load_pcoil(args.pcoil1,cutoff=args.cutoff)
-            data2=load_pcoil(args.pcoil2,cutoff=args.cutoff)
+            data1=load_pcoil(args.pcoil1,cutoff=args.cutoff,pcoils_window=args.pcoils_window)
+            data2=load_pcoil(args.pcoil2,cutoff=args.cutoff,pcoils_window=args.pcoils_window)
             rows=scan_alignments(model,data1,data2,window=args.window,
                       max_candidates=args.max_candidates,
                       top=(2*args.max_candidates if args.chain else args.top))

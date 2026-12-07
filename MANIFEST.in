@@ -1,6 +1,8 @@
 include README.md COPYING COPYING.LESSER environment.yml run.py
 include data/ccplus_legacy/ReadMe.txt data/ccplus_legacy/*_dimers_redundant_*.txt
 include examples/*.fasta examples/*.par examples/2zta_pcoils.out examples/run_demo.sh
+include examples/run_temperature_examples.sh
+recursive-include examples/temperature *.fasta *.pdb *.tsv *.py
 include scripts/make_ccnut_validation_split.py
 prune docs/build
 prune old-manuscript-plot

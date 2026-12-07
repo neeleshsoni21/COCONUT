@@ -1,7 +1,4 @@
-"""Post-processing plots for COCONUT.
-
-No training or predictions occur in this module. All charts are explicitly
-labeled as descriptive or out-of-fold, depending on the supplied inputs.
+"""Plots of COCONUT input data and precomputed predictions.
 
 Requires the optional matplotlib dependency. No seaborn, no network requests.
 """
@@ -15,7 +12,7 @@ import re
 import numpy as np
 
 from .data import read_ccplus, read_dimers_tsv
-from .features import AA_ORDER, ADS_PATTERN_NAMES, CATEGORIES, hex_pairs, pair_counts
+from .features import AA_ORDER, ADS_PATTERN_NAMES, CATEGORIES, fit_ads_densities, hex_pairs, pair_counts
 
 
 _PAPER_PLOT_STYLE = {
@@ -239,41 +236,32 @@ def plot_heatmaps(data, output_dir, *, fmt='png', dpi=180):
 
 
 def plot_density(data, output, *, dpi=180):
-    """Empirical ADS score distributions; illustrative, NOT held-out accuracy."""
-    records=_records(data)
-    by_key=defaultdict(list)
-    for d in records:
-        if d.label in (1,-1):
-            for h in hex_pairs(d,d.label):by_key[(d.label,h.kind)].append(h.density)
+    """Plot the deduplicated ADS density for each orientation and phase."""
+    records = _records(data)
+    samples, kdes = fit_ads_densities(records, (d.label for d in records), pool_antiparallel=False)
     plt,_,_=_mpl()
-    from scipy.stats import gaussian_kde
     styles = {
-        (-1, 'ada'): ('Anti-parallel ada', 'cornflowerblue'),
-        (-1, 'dad'): ('Anti-parallel dad', 'turquoise'),
-        (1, 'ada'): ('Parallel ada', 'olivedrab'),
-        (1, 'dad'): ('Parallel dad', 'lightsalmon'),
+        (-1, 'ada'): ('Antiparallel ada-dad', '#416FB6', '-'),
+        (-1, 'dad'): ('Antiparallel dad-ada', '#168C84', '--'),
+        (1, 'ada'): ('Parallel ada', '#688429', '-'),
+        (1, 'dad'): ('Parallel dad', '#C66749', '-'),
     }
-    vals=[x for arr in by_key.values() for x in arr]
+    vals = [value for key in styles for value in samples[key]]
     if not vals:raise ValueError('No valid ADS hex pairs found')
     lo,hi=min(vals),max(vals)
     pad=max(1,(hi-lo)*.12)
     grid=np.linspace(lo-pad,hi+pad,350)
     with plt.rc_context(_PAPER_PLOT_STYLE):
         fig, ax = plt.subplots(figsize=(5, 4), layout='constrained')
-        for key, (label, color) in styles.items():
-            arr = np.asarray(by_key.get(key, []), dtype=float)
-            if len(arr) < 2:
+        for key, (label, color, linestyle) in styles.items():
+            kde = kdes[key]
+            if kde is None:
                 continue
-            try:
-                density = gaussian_kde(arr, bw_method='scott')(grid)
-            except np.linalg.LinAlgError:
-                # Constant samples have no continuous KDE.
-                ax.axvline(arr[0], color=color, label=f'{label} (constant)')
-                continue
-            ax.fill_between(grid, density, color=color, alpha=.4, linewidth=0, label=label)
-            ax.plot(grid, density, color='gray', lw=.65)
+            density = np.exp(kde.score_samples(grid[:, None]))
+            ax.fill_between(grid, density, color=color, alpha=.18, linewidth=0)
+            ax.plot(grid, density, color=color, linestyle=linestyle, lw=1.25, label=label)
 
-        ax.set(xlabel='ada/dad atomic density', ylabel='Density', title='Atomic density scores',
+        ax.set(xlabel='Atomic density score (ADS)', ylabel='Density', title='Atomic density scores',
                xlim=(min(-4, lo), max(4, hi)), ylim=(0, None))
         ax.legend(loc='upper left', frameon=False, fontsize=9)
         return _save(fig, output, dpi)

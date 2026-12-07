@@ -167,6 +167,34 @@ def ads_window_features(dimers, *, include_pattern):
     return np.asarray(rows, dtype=float).reshape(-1, width)
 
 
+def fit_ads_densities(dimers, labels, *, pool_antiparallel=True):
+    """Fit ADS densities to distinct hex pairs within each orientation and phase."""
+    samples = {(orientation, kind): [] for orientation in (1, -1) for kind in ('ada', 'dad')}
+    seen = {key: set() for key in samples}
+    for dimer, label in zip(dimers, labels):
+        orientation = int(label)
+        for window in hex_pairs(dimer, orientation):
+            group = (orientation, window.kind)
+            key = tuple(sorted((window.core1 + window.edge1, window.core2 + window.edge2)))
+            if key in seen[group]:
+                continue
+            seen[group].add(key)
+            samples[group].append(window.density)
+
+    if pool_antiparallel:
+        # Exchanging the antiparallel strands interchanges ada and dad at the same contacts.
+        pooled = samples[-1, 'ada'] + samples[-1, 'dad']
+        samples[-1, 'ada'] = samples[-1, 'dad'] = pooled
+
+    kdes = {}
+    for key, values in samples.items():
+        kdes[key] = None
+        if len(values) >= 2:
+            arr = np.asarray(values, dtype=float).reshape(-1, 1)
+            kdes[key] = KernelDensity(kernel='gaussian', bandwidth='scott').fit(arr)
+    return samples, kdes
+
+
 class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
     """Fit supervised coiled-coil distributions, then transform sequence pairs.
 
@@ -197,24 +225,14 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
             raise ValueError('slots must be positive and smoothing > 0')
         self.categories_=CATEGORIES
         self.counts_={cat:defaultdict(float) for cat in CATEGORIES}
-        self.kde_={}
         from collections import Counter
         counts=Counter(int(a) for a in y)
         # Use equal orientation priors for the feature likelihoods.
         self.priors_={1:0.5,-1:0.5}
-        density={key:[] for key in ((1,'ada'),(1,'dad'),(-1,'ada'),(-1,'dad'))}
-        seen={key:set() for key in density}
         for d,cl in zip(data,y):
             cl=int(cl)
             for cat,a,b in pair_counts(d,cl):
                 self.counts_[cat][(a,b)]+=1.
-            for hexp in hex_pairs(d,cl):
-                k=(cl,hexp.kind)
-                # Avoid repeated/identical orientations within a training fold.
-                key=tuple(sorted((hexp.core1+hexp.edge1,hexp.core2+hexp.edge2)))
-                if key in seen[k]: continue
-                seen[k].add(key)
-                density[k].append(hexp.density)
         self.frequencies_={}
         for cat in CATEGORIES:
             freq=self.counts_[cat]
@@ -228,17 +246,7 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
                 for a in AA_ORDER:
                     for b in AA_ORDER:
                         if a!=b:self.frequencies_[cat][(a,b)]=src[(a,b)]+src[(b,a)]
-        # Pool both antiparallel hex types for density estimation.
-        if self.pool_antiparallel_ads:
-            ap_values=list(density[(-1,'ada')])+list(density[(-1,'dad')])
-            density[(-1,'ada')]=ap_values
-            density[(-1,'dad')]=ap_values
-        for k,values in density.items():
-            if len(values)<2:
-                self.kde_[k]=None
-                continue
-            arr=np.array(values,dtype=float).reshape(-1,1)
-            self.kde_[k]=KernelDensity(kernel='gaussian',bandwidth='scott').fit(arr)
+        density, self.kde_ = fit_ads_densities(data, y, pool_antiparallel=self.pool_antiparallel_ads)
         self.training_stats_={'dimers':len(data),'parallel':counts[1],
                               'antiparallel':counts[-1],
                               'unique_hexes':{f'{cl}_{k}':len(v) for (cl,k),v in density.items()}}

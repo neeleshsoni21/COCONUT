@@ -87,7 +87,8 @@ python run.py scan --model results/demo \
   --out results/2zta_windows.tsv
 ```
 
-`predict` prints JSON with orientation-class scores. `scan` reads position, amino acid, heptad, and confidence columns from the annotation files and writes ranked candidate windows to a TSV. The optional chaining heuristic selects nonoverlapping windows.
+`predict` prints JSON with orientation-class scores. `scan` accepts four-column annotations or the MPI PCOILS server's `ProbList` download and writes ranked candidate windows to a TSV. For files with all three PCOILS columns, `--pcoils-window` selects the 14-, 21-, or 28-residue predictor setting and defaults to 21. `--window` separately sets the length of the window COCONUT scores. The optional chaining heuristic selects nonoverlapping windows.
+
 
 ## Generate structures
 
@@ -153,7 +154,7 @@ done
 This reads the supplied dataset directly and writes four figures in each format.
 
 - `dataset_distributions` shows segment lengths and hex-pair counts. Antiparallel bars are drawn first so the parallel bars remain visible.
-- `ads_density` shows the atomic-density score distributions for parallel and antiparallel `ada` and `dad` hex pairs.
+- `ads_density` shows four distributions, with duplicate windows removed within each group. The antiparallel `ada`-`dad` and `dad`-`ada` measurements have separate curves, as do parallel `ada` and `dad`. Model training uses a pooled antiparallel density.
 - `parallel_residue_heatmaps` and `antiparallel_residue_heatmaps` show residue-pair frequencies on a shared scale. Both axes group residues by side-chain chemistry in the order aliphatic (`AVILM`), aromatic (`FYW`), glycine and proline (`GP`), polar uncharged (`STCNQ`), basic (`HKR`), and acidic (`DE`).
 
 The heatmap counts and normalized frequencies are in `residue_pair_frequencies.tsv`. To add alignment or validation plots to the bundle, supply `--scan` or `--oof` with the corresponding TSV.
