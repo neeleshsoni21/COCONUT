@@ -39,12 +39,16 @@ python run.py train --data "$holdout_dir/train_dimers.tsv" \
   --out "$holdout_dir/model" --jobs 2
 python run.py evaluate --model "$holdout_dir/model" --data "$holdout_dir/heldout_dimers.tsv" \
   --out "$holdout_dir/test_metrics.json"
+python run.py importance --model "$holdout_dir/model" --data "$holdout_dir/heldout_dimers.tsv" \
+  --out "$output_dir/importance.tsv" --repeats 20 --jobs 2
 
 # Matplotlib is optional. Export all three formats when it is installed.
 if python -c 'import matplotlib' 2>/dev/null; then
   for format in pdf png svg; do
     python run.py plot all --data "$data_dir" --oof "$model_dir/cv_out_of_fold.tsv" \
       --scan "$output_dir/2zta_windows.tsv" --out-dir "$output_dir/figures" --format "$format"
+    python run.py plot importance --input "$output_dir/importance.tsv" \
+      --out "$output_dir/figures/importance.$format" --top 20 --include-ads
   done
 else
   printf '%s\n' 'Install Matplotlib to enable figure export.'

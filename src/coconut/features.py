@@ -135,17 +135,57 @@ def pair_counts(d: Dimer, label: int):
                 if i+1<n and j+4<n: yield from valid('ee',s1[i+1],s2[j+4])
 
 
+ADS_WINDOW_NAMES = ('AP_ada_count', 'AP_dad_count', 'P_ada_count', 'P_dad_count')
+ADS_PATTERN_NAMES = ('AP_a_minus_d_contrast', 'AP_mean_packing_step',
+                     'P_a_minus_d_contrast', 'P_mean_packing_step')
+
+
+def ads_window_features(dimers, *, include_pattern):
+    """Count valid hexes and optionally measure phased contrast and packing uniformity."""
+    rows = []
+    for dimer in dimers:
+        counts, pattern = [], []
+        for orientation in (-1, 1):
+            windows = hex_pairs(dimer, orientation)
+            ada = sum(window.kind == 'ada' for window in windows)
+            counts.extend((ada, len(windows) - ada))
+            if not include_pattern:
+                continue
+            if not windows:
+                pattern.extend((0., 0.))
+                continue
+            # In 'dad' windows the center is an a contact, and in 'ada' it is a d contact.
+            contrast = [(1 if window.kind == 'dad' else -1) * window.density for window in windows]
+            steps = []
+            for window in windows:
+                first, center, last = [ATOMIC_SCORE[a] + ATOMIC_SCORE[b]
+                                       for a, b in zip(window.core1, window.core2)]
+                steps.append((abs(center - first) + abs(center - last)) / 2)
+            pattern.extend((np.mean(contrast), np.mean(steps)))
+        rows.append(counts + pattern)
+    width = len(ADS_WINDOW_NAMES) + (len(ADS_PATTERN_NAMES) if include_pattern else 0)
+    return np.asarray(rows, dtype=float).reshape(-1, width)
+
+
 class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
     """Fit supervised coiled-coil distributions, then transform sequence pairs.
 
     This sklearn transformer MUST be nested inside Pipeline and cross-validation
-    so fit() cannot inspect validation structures. Uses fixed 114 dimensions
-    (two stable log-space likelihood features + 4*28 position frequencies).
+    so fit() cannot inspect validation structures. The default 122 inputs
+    include two orientation scores, 112 position-specific frequencies, and
+    eight ADS packing and window-count features.
     """
-    def __init__(self, slots: int = 28, smoothing: float = 1e-20, use_kde_likelihood: bool = True):
+    # Defaults for loaded transformers saved before these options were stored.
+    pool_antiparallel_ads = True
+    include_ads_pattern = False
+
+    def __init__(self, slots: int = 28, smoothing: float = 1e-20, use_kde_likelihood: bool = True,
+                 pool_antiparallel_ads: bool = True, include_ads_pattern: bool = True):
         self.slots=slots
         self.smoothing=smoothing
         self.use_kde_likelihood=use_kde_likelihood
+        self.pool_antiparallel_ads=pool_antiparallel_ads
+        self.include_ads_pattern=include_ads_pattern
 
     def fit(self, X, y=None):
         data=list(X)
@@ -189,9 +229,10 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
                     for b in AA_ORDER:
                         if a!=b:self.frequencies_[cat][(a,b)]=src[(a,b)]+src[(b,a)]
         # Pool both antiparallel hex types for density estimation.
-        ap_values=list(density[(-1,'ada')])+list(density[(-1,'dad')])
-        density[(-1,'ada')]=ap_values
-        density[(-1,'dad')]=ap_values
+        if self.pool_antiparallel_ads:
+            ap_values=list(density[(-1,'ada')])+list(density[(-1,'dad')])
+            density[(-1,'ada')]=ap_values
+            density[(-1,'dad')]=ap_values
         for k,values in density.items():
             if len(values)<2:
                 self.kde_[k]=None
@@ -243,6 +284,8 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
     def transform(self, X):
         if not hasattr(self,'frequencies_'):
             raise RuntimeError('fit transformer before transform')
+        if self.include_ads_pattern:
+            X = list(X)
         rows=[]
         for d in X:
             ap,vals_ap=self._log_scores(d,-1)
@@ -258,9 +301,14 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
             row=list(posterior)+padded(vals_pa[0])+padded(vals_pa[1])+\
                 padded(vals_ap[0])+padded(vals_ap[1])
             rows.append(row)
-        return np.array(rows,dtype=float).reshape(-1,2+4*self.slots)
+        features = np.array(rows,dtype=float).reshape(-1,2+4*self.slots)
+        if self.include_ads_pattern:
+            return np.column_stack((features, ads_window_features(X, include_pattern=True)))
+        return features
 
     def get_feature_names_out(self,input_features=None):
-        return np.array(['likelihood_AP','likelihood_P'] + [f'{cl}_{pos}_{i}' for cl,pos in
-                         [('P','a'),('P','d'),('AP','a'),('AP','d')]
-                         for i in range(self.slots)],dtype=object)
+        names = ['likelihood_AP','likelihood_P'] + [f'{cl}_{pos}_{i}' for cl,pos in
+                 [('P','a'),('P','d'),('AP','a'),('AP','d')] for i in range(self.slots)]
+        if self.include_ads_pattern:
+            names.extend((*ADS_WINDOW_NAMES, *ADS_PATTERN_NAMES))
+        return np.array(names,dtype=object)

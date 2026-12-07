@@ -13,6 +13,33 @@ from coconut.cli import build_parser
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def test_importance_labels_each_input_and_keeps_ads_visible(tmp_path, monkeypatch):
+    source = tmp_path / 'importance.tsv'
+    source.write_text(
+        'feature\tbalanced_accuracy_drop_mean\tbalanced_accuracy_drop_sd\n'
+        'AP_d_0\t0.07\t0.01\nAP_a_1\t0.06\t0.01\n'
+        'P_d_2\t0.05\t0.01\n'
+        'ADS_AP\t0.01\t0.01\nADS_P\t0.00\t0.01\n'
+    )
+    figures = []
+    save = plotting._save
+
+    def capture(fig, output, dpi):
+        figures.append(fig)
+        return save(fig, output, dpi)
+
+    monkeypatch.setattr(plotting, '_save', capture)
+    plot_importance(source, tmp_path / 'importance.svg', top=2, include_ads=True)
+    axis, = figures[0].axes
+    assert [label.get_text() for label in axis.get_yticklabels()] == [
+        'Pairwise amino acid frequency (antiparallel d–a, slot 0)',
+        'Pairwise amino acid frequency (antiparallel a–d, slot 1)',
+        'ADS KDE likelihood (antiparallel)',
+        'ADS KDE likelihood (parallel)',
+    ]
+    assert len(axis.patches) == 4
+
+
 def test_plot_subcommands_and_alignment(tmp_path):
     p=build_parser()
     assert p.parse_args(['plot','alignment','--input','x.tsv','--out','x.png']).plot_type=='alignment'

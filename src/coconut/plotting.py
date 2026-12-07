@@ -10,11 +10,12 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import csv
 from pathlib import Path
+import re
 
 import numpy as np
 
 from .data import read_ccplus, read_dimers_tsv
-from .features import AA_ORDER, CATEGORIES, hex_pairs, pair_counts
+from .features import AA_ORDER, ADS_PATTERN_NAMES, CATEGORIES, hex_pairs, pair_counts
 
 
 _PAPER_PLOT_STYLE = {
@@ -367,18 +368,76 @@ def plot_validation(oof_tsv, output_dir, *, data=None, fmt='png', dpi=180):
     return paths
 
 
-def plot_importance(input_tsv, output, *, top=20, dpi=180):
+def _importance_label(name):
+    packing = re.fullmatch(r'(AP|P)_(a_minus_d_contrast|mean_packing_step|ada_count|dad_count)', name)
+    if packing:
+        direction, feature = packing.groups()
+        orientation = 'antiparallel' if direction == 'AP' else 'parallel'
+        label = {
+            'a_minus_d_contrast': 'ADS phased packing contrast',
+            'mean_packing_step': 'Absolute adjacent packing difference',
+            'ada_count': 'Valid ada windows',
+            'dad_count': 'Valid dad windows',
+        }[feature]
+        return f'{label} ({orientation})'
+
+    orientation_score = re.fullmatch(r'(ADS|likelihood)_(AP|P)', name)
+    if orientation_score:
+        score, direction = orientation_score.groups()
+        orientation = 'antiparallel' if direction == 'AP' else 'parallel'
+        label = 'ADS KDE likelihood' if score == 'ADS' else 'Combined orientation score'
+        return f'{label} ({orientation})'
+
+    pair = re.fullmatch(r'(AP|P)_([ad])_(\d+)', name)
+    if pair:
+        direction, heptad, slot = pair.groups()
+        orientation = 'antiparallel' if direction == 'AP' else 'parallel'
+        partner = {'a': 'd', 'd': 'a'}[heptad] if direction == 'AP' else heptad
+        return f'Pairwise amino acid frequency ({orientation} {heptad}–{partner}, slot {slot})'
+    return name
+
+
+def plot_importance(input_tsv, output, *, top=20, include_ads=False, dpi=180):
     """Plot *previously computed* permutation importances from the CLI output."""
     if top<1: raise ValueError('top must be >= 1')
     rows=_read_tsv(input_tsv,['feature','balanced_accuracy_drop_mean','balanced_accuracy_drop_sd'])
-    rows=sorted(rows,key=lambda r:float(r['balanced_accuracy_drop_mean']),reverse=True)[:top]
-    names=[r['feature'] for r in rows][::-1]
-    vals=np.array([float(r['balanced_accuracy_drop_mean']) for r in rows][::-1])
-    errs=np.array([float(r['balanced_accuracy_drop_sd']) for r in rows][::-1])
+    rows=sorted(rows,key=lambda r:float(r['balanced_accuracy_drop_mean']),reverse=True)
+    grouped = 'n_columns' in rows[0]
+    ads_inputs = ('ADS_AP', 'ADS_P', *ADS_PATTERN_NAMES)
+    ads_rows = [row for row in rows[top:] if row['feature'] in ads_inputs] if include_ads else []
+    selected = rows[:top] + ads_rows
+
     plt,_,_=_mpl()
-    fig,ax=plt.subplots(figsize=(8,max(4,len(rows)*.33)),layout='constrained')
-    ax.barh(names,vals,xerr=errs,color='#668db4',capsize=2)
+    height = max(4.4, len(selected) * (.65 if grouped else .34) + .8)
+    fig, ax = plt.subplots(figsize=(10, height), layout='constrained')
+    names = [row['feature'] for row in selected]
+    labels = ([
+        name.replace(' (parallel', '\n(parallel').replace(' (antiparallel', '\n(antiparallel')
+        .replace(' via KDE', '\nKDE') for name in names
+    ] if grouped else [_importance_label(name) for name in names])
+    positions = np.arange(len(labels))
+    ax.barh(positions, [float(row['balanced_accuracy_drop_mean']) for row in selected],
+            xerr=[float(row['balanced_accuracy_drop_sd']) for row in selected],
+            color=['#8465a6' if name in ads_inputs else '#668db4' for name in names],
+            capsize=2)
+    ax.set_yticks(positions, labels)
+    ax.invert_yaxis()
     ax.axvline(0,color='grey',lw=.9)
-    ax.set(xlabel='Balanced accuracy decrease after feature permutation',
-           title='Permutation feature importance (supplied evaluation result)')
+    if grouped:
+        title = 'Grouped permutation importance'
+        if rows[0].get('feature_model') == 'separate_ads':
+            baseline = float(rows[0]['baseline_balanced_accuracy'])
+            title = f'Grouped importance for the separate-input model\nHeld-out balanced accuracy {baseline:.1%}'
+        ax.set(xlabel='Decrease in balanced accuracy after shuffling a feature family',
+               title=title)
+    else:
+        title = 'Individual feature importance'
+        if any(row['feature'] in ('ADS_AP', 'ADS_P') for row in rows):
+            title += ' for the separate-input model'
+        elif any(row['feature'] in ADS_PATTERN_NAMES for row in rows):
+            title += ' for COCONUT'
+        if ads_rows:
+            title += f'\nTop {top} inputs plus ADS inputs outside the cutoff'
+        ax.set(xlabel='Decrease in balanced accuracy after shuffling one model input',
+               title=title)
     return _save(fig,output,dpi)

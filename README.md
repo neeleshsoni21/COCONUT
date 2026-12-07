@@ -12,13 +12,19 @@ conda activate ccnut
 python run.py --help
 ```
 
+Install Matplotlib in the active environment to generate figures.
+
+```bash
+conda install -c conda-forge matplotlib
+```
+
 ## Run the bundled demo
 
 ```bash
 bash examples/run_demo.sh
 ```
 
-The demo trains a model in `results/demo/`, prints an orientation prediction, and writes a 2ZTA scan and dimer and trimer Cα PDB files under `results/`. It trains a separate model for the grouped internal holdout and writes its metrics to `results/holdout/test_metrics.json`. With Matplotlib installed, it also exports PDF, PNG, and SVG figures to `results/figures/`. Pass an output directory, for example `bash examples/run_demo.sh results/demo-check`, to keep runs separate. The commands below can also be run individually.
+The demo trains a model in `results/demo/`, predicts an example, scans 2ZTA, and generates dimer and trimer Cα PDB files. It writes holdout metrics to `results/holdout/test_metrics.json` and individual feature importance to `results/importance.tsv`. With Matplotlib installed, it exports PDF, PNG, and SVG figures to `results/figures/`. Pass an output directory, for example `bash examples/run_demo.sh results/demo-check`, to keep runs separate. The [validation guide](SCIENTIFIC_VALIDATION.md) gives the commands for all three fold counts.
 
 ## Train or retrain a model
 
@@ -27,6 +33,8 @@ python run.py train --data data/ccplus_legacy --out results/demo --jobs 2
 ```
 
 The defaults are five sequence-grouped folds, 100 trees, and seed 1. Each fold fits its own residue frequencies, density estimators, and classifier. Training then refits a model on the full input dataset.
+
+The 122 inputs include core residue-pair frequencies, orientation scores, ADS packing contrasts, adjacent packing differences, and valid hex-pair counts.
 
 | File in `results/demo/` | Contents |
 | --- | --- |

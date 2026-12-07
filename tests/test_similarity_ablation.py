@@ -70,6 +70,35 @@ def test_no_ads_switch_and_default_features():
     without=CoiledCoilFeatures(smoothing=.5,use_kde_likelihood=False).fit(records,labels)
     a=original.transform(records)
     b=without.transform(records)
-    assert a.shape==b.shape==(16,114)
+    assert a.shape==b.shape==(16,122)
     assert np.array_equal(a[:,2:],b[:,2:])
     assert np.max(np.abs(a[:,:2]-b[:,:2]))>1e-9
+
+
+def test_ads_pattern_ablation_preserves_standard_orientation_and_frequency_inputs():
+    from coconut.ablation import AblationFeatures
+
+    all_rows = read_ccplus(ROOT / 'data/ccplus_legacy')
+    records = [d for d in all_rows if d.label == 1][:8] + [d for d in all_rows if d.label == -1][:8]
+    standard = AblationFeatures('full').fit(records)
+    no_pattern = AblationFeatures('no_ads_pattern').fit(records)
+    np.testing.assert_array_equal(standard.transform(records)[:, :114], no_pattern.transform(records))
+    assert list(standard.get_feature_names_out()[:114]) == list(no_pattern.get_feature_names_out())
+
+
+def test_ads_pattern_distinguishes_alternating_and_uniform_core_packing():
+    from coconut.features import ads_window_features
+    from coconut.data import Dimer
+
+    heptads = 'abcdefgabcdefga'
+    phased = ''.join({'a': 'V', 'd': 'G'}.get(position, 'L') for position in heptads)
+    uniform = 'L' * len(heptads)
+    dimers = [
+        Dimer('alternating', phased, heptads, phased, heptads),
+        Dimer('uniform', uniform, heptads, uniform, heptads),
+    ]
+    counts = ads_window_features(dimers, include_pattern=False)
+    patterns = ads_window_features(dimers, include_pattern=True)
+    np.testing.assert_array_equal(patterns[:, :4], counts)
+    np.testing.assert_array_equal(counts[:, 2:], [[2, 1], [2, 1]])
+    np.testing.assert_array_equal(patterns[:, 6:], [[6., 6.], [0., 0.]])

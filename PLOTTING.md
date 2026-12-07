@@ -87,10 +87,22 @@ You may omit `--scan` and/or `--oof`. Generated figures and TSVs go under `resul
 
 ## Feature importance (optional)
 
-Compute scores with `python run.py importance` on independent labeled evaluation examples, then plot the resulting TSV.
+The demo generates this plot using the model fitted to the holdout training split. To regenerate it separately, use the same model and held-out dimers.
+
+Each bar shows the mean decrease in held-out balanced accuracy after shuffling one input. Error bars show the standard deviation across shuffles. Pairwise amino acid frequency labels give the heptad contact and its zero-based slot. ADS packing labels distinguish the phased contrast from the absolute difference between adjacent packing scores.
 
 ```bash
-python run.py plot importance \
-  --input results/importance.tsv \
-  --out results/figures/importance.pdf --top 20
+python run.py importance \
+  --model results/holdout/model \
+  --data results/holdout/heldout_dimers.tsv \
+  --repeats 20 \
+  --out results/importance.tsv
+
+for format in pdf png svg; do
+  python run.py plot importance \
+    --input results/importance.tsv \
+    --out "results/figures/importance.$format" --top 20 --include-ads
+done
 ```
+
+`--include-ads` keeps the ADS packing inputs visible when they fall outside the top results. The TSV includes all 122 inputs, and `--top 122` plots them all.

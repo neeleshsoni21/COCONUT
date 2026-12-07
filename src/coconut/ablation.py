@@ -14,28 +14,32 @@ from sklearn.pipeline import Pipeline
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from .data import Dimer
-from .features import CoiledCoilFeatures, hex_pairs, core_pairs
+from .features import ADS_WINDOW_NAMES, CoiledCoilFeatures, ads_window_features, hex_pairs, core_pairs
 from .similarity import cluster_dimers
 from .training import compute_metrics, predict_proba_parallel
 
 VARIANTS=(
-    'full',               # original 114-vector
-    'no_ads_kde',         # original 114-vector without KDE term in likelihood
+    'full',               # standard model
+    'no_ads_kde',         # retain packing features and omit the KDE term in the orientation scores
     'pair_frequencies',   # only 112 heptad-dependent frequency features
     'likelihood_only',    # original 2 posterior-like orientation scores (frequency + KDE)
     'ads_kde_only',       # mean KDE log-density, two orientations; not a full ADS energy
     'register_only',      # negative control: heptad match counts, no AA information
 )
+ABLATION_VARIANTS = (*VARIANTS, 'split_ads_kde', 'ads_window_counts', 'no_ads_pattern')
 
 
 class AblationFeatures(BaseEstimator,TransformerMixin):
     def __init__(self, variant: str='full', slots: int=28, smoothing: float=.5):
         self.variant=variant;self.slots=slots;self.smoothing=smoothing
     def fit(self,X,y=None):
-        if self.variant not in VARIANTS:raise ValueError(f'Invalid variant {self.variant}')
+        if self.variant not in ABLATION_VARIANTS:
+            raise ValueError(f'Invalid variant {self.variant}')
         if self.variant!='register_only':
             self.inner_=CoiledCoilFeatures(slots=self.slots,smoothing=self.smoothing,
-                use_kde_likelihood=self.variant!='no_ads_kde')
+                use_kde_likelihood=self.variant != 'no_ads_kde',
+                pool_antiparallel_ads=self.variant != 'split_ads_kde',
+                include_ads_pattern=self.variant in ('full', 'split_ads_kde', 'no_ads_kde'))
             self.inner_.fit(X,y)
         return self
     def transform(self,X):
@@ -49,7 +53,7 @@ class AblationFeatures(BaseEstimator,TransformerMixin):
                             sum(1 for _ in core_pairs(d,1))/denom,
                             sum(1 for _ in core_pairs(d,-1))/denom])
             return np.asarray(out,dtype=float).reshape(-1,4)
-        if self.variant=='ads_kde_only':
+        if self.variant == 'ads_kde_only':
             result=[]
             for d in items:
                 pair=[]
@@ -66,7 +70,25 @@ class AblationFeatures(BaseEstimator,TransformerMixin):
         full=self.inner_.transform(items)
         if self.variant=='pair_frequencies':return full[:,2:]
         if self.variant=='likelihood_only':return full[:,:2]
+        if self.variant == 'ads_window_counts':
+            extra = ads_window_features(items, include_pattern=False)
+            return np.column_stack((full, extra))
         return full
+
+    def get_feature_names_out(self, input_features=None):
+        ads_names = ['ADS_AP', 'ADS_P']
+        if self.variant == 'ads_kde_only':
+            return np.asarray(ads_names, dtype=object)
+        if self.variant == 'register_only':
+            return np.asarray(['hex_count_P', 'hex_count_AP', 'core_count_P', 'core_count_AP'], dtype=object)
+        names = self.inner_.get_feature_names_out()
+        if self.variant == 'pair_frequencies':
+            return names[2:]
+        if self.variant == 'likelihood_only':
+            return names[:2]
+        if self.variant == 'ads_window_counts':
+            return np.concatenate((names, ADS_WINDOW_NAMES))
+        return names
 
 
 def make_ablation_pipeline(variant: str, *, trees: int=100, seed: int=1,
@@ -90,7 +112,7 @@ def run_ablation(records: list[Dimer], output_dir: str|Path, *,
     y=np.asarray([d.label for d in records],dtype=int)
     if set(y)!={-1,1}:raise ValueError('Need both orientation classes')
     for variant in variants:
-        if variant not in VARIANTS:raise ValueError(f'Unknown variant {variant}')
+        if variant not in ABLATION_VARIANTS:raise ValueError(f'Unknown variant {variant}')
     output=Path(output_dir);output.mkdir(parents=True,exist_ok=True)
     if group_by=='sequence':
         clusters=cluster_dimers(records,identity=identity,

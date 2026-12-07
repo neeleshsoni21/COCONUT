@@ -25,13 +25,36 @@ def test_heptad_and_validation():
     with pytest.raises(ValueError):Dimer('x','ACD','abc','ACL','aa')
 
 
+def test_grouped_importance_shuffles_related_columns_together():
+    from coconut.interpretation import _grouped_permutation_importance
+
+    ap = np.linspace(0.1, 0.9, 8)
+    X = np.column_stack((ap, 1 - ap, ap, ap, ap, 2 * ap))
+    names = np.array(['likelihood_AP', 'likelihood_P', 'P_a_0', 'P_d_0', 'AP_a_0', 'AP_d_0'])
+    y = np.where(ap >= 0.5, -1, 1)
+
+    class Classifier:
+        def predict(self, inputs):
+            np.testing.assert_allclose(inputs[:, 0] + inputs[:, 1], 1)
+            np.testing.assert_allclose(inputs[:, 4] * 2, inputs[:, 5])
+            return np.where(inputs[:, 0] >= 0.5, -1, 1)
+
+    rows = _grouped_permutation_importance(
+        Classifier(), X, y, names, include_ads=True, repeats=5, seed=1, n_jobs=1,
+    )
+    assert rows[0]['feature'].startswith('Combined orientation scores')
+    assert rows[0]['balanced_accuracy_drop_mean'] > 0
+    assert sorted(row['n_columns'] for row in rows) == [1, 1, 2, 2]
+    assert all(row['balanced_accuracy_drop_mean'] == 0 for row in rows[1:])
+
+
 def test_feature_training_is_local():
     rows=read_ccplus(ROOT/'data/ccplus_legacy')
     subset=[d for d in rows if d.label==1][:16]+[d for d in rows if d.label==-1][:16]
     y=[d.label for d in subset]
     features=CoiledCoilFeatures().fit(subset,y)
     X=features.transform(subset)
-    assert X.shape==(32,114)
+    assert X.shape==(32,122)
     assert np.isfinite(X).all()
     assert np.allclose(X[:,:2].sum(axis=1),1.0)
     assert features.training_stats_['dimers']==32
@@ -109,6 +132,7 @@ def test_serialized_training_and_overlap_guard(tmp_path):
     loaded=load_model(tmp_path)
     assert np.allclose(predict_proba_parallel(model,subset),
                        predict_proba_parallel(loaded,subset))
+    assert len(loaded.named_steps['features'].get_feature_names_out()) == 122
     assert (tmp_path/'training_index.tsv').exists()
     assert (tmp_path/'model_metadata.json').exists()
     overlap=check_external_overlap(tmp_path,subset)

@@ -13,7 +13,7 @@ from .geometry import CoiledCoilParameters,build_ca_model,write_ca_pdb
 from .structure_compare import compare_pdb_ca
 from .interpretation import independent_permutation_importance,write_importance_tsv
 from .similarity import cluster_dimers,holdout_cluster_audit
-from .ablation import run_ablation,VARIANTS
+from .ablation import ABLATION_VARIANTS, run_ablation, VARIANTS
 from .bias_benchmark import run_bias_benchmark
 
 
@@ -63,7 +63,7 @@ def build_parser():
     ablate.add_argument('--seed',type=int,default=1)
     ablate.add_argument('--jobs',type=int,default=-1)
     ablate.add_argument('--bootstrap',type=int,default=500,help='paired cluster-bootstrap replicates')
-    ablate.add_argument('--variants',nargs='+',choices=VARIANTS,default=list(VARIANTS))
+    ablate.add_argument('--variants',nargs='+',choices=ABLATION_VARIANTS,default=list(VARIANTS))
 
     bias=sub.add_parser('benchmark-bias',help='paired logistic vs standard RF vs stratum-weighted RF on identical CV folds')
     bias.add_argument('--data',required=True,type=Path,help='labeled training data for cross-validation')
@@ -117,12 +117,13 @@ def build_parser():
     model.add_argument('--register',default='a')
     model.add_argument('--out',required=True,type=Path)
     importance=sub.add_parser('importance',help='permutation feature importance on independent labeled dimers')
-    importance.add_argument('--model',required=True,type=Path)
+    importance.add_argument('--model',required=True,type=Path,help='saved model to analyze')
     importance.add_argument('--data',required=True,type=Path)
     importance.add_argument('--out',required=True,type=Path)
     importance.add_argument('--repeats',type=int,default=5)
     importance.add_argument('--top',type=int,default=20)
     importance.add_argument('--jobs',type=int,default=1)
+    importance.add_argument('--grouped',action='store_true',help='shuffle each feature family together')
     rmsd=sub.add_parser('rmsd',help='Kabsch C-alpha RMSD to a reference PDB')
     rmsd.add_argument('--reference',required=True,type=Path)
     rmsd.add_argument('--model',required=True,type=Path)
@@ -163,6 +164,7 @@ def build_parser():
     imp.add_argument('--input',required=True,type=Path)
     imp.add_argument('--out',required=True,type=Path)
     imp.add_argument('--top',type=int,default=20)
+    imp.add_argument('--include-ads',action='store_true',help='also show individual ADS inputs outside the top results')
 
     allp=plot_sub.add_parser('all',help='generate dataset, heatmap, ADS, OOF and optional scan plots')
     allp.add_argument('--data',required=True,type=Path)
@@ -193,7 +195,7 @@ def main(argv=None):
             elif args.plot_type=='validation':
                 outputs=plot_validation(args.oof,args.out_dir,data=args.data,fmt=args.format)
             elif args.plot_type=='importance':
-                outputs=[plot_importance(args.input,args.out,top=args.top)]
+                outputs=[plot_importance(args.input,args.out,top=args.top,include_ads=args.include_ads)]
             elif args.plot_type=='all':
                 out=args.out_dir
                 outputs=[plot_dataset(args.data,out/f'dataset_distributions.{args.format}'),
@@ -336,7 +338,8 @@ def main(argv=None):
                       f"{row['start2']:5d}-{row['end2']:<5d} {row['score']:.3f}")
             if not rows:print('No valid candidate windows; check Paircoil annotations')
         elif args.command=='importance':
-            model=load_model(args.model);data=_dataset(args.data)
+            data = _dataset(args.data)
+            model=load_model(args.model)
             overlap=check_external_overlap(args.model,data)
             if overlap['same_ids'] or overlap['same_groups']:
                 raise ValueError('Feature importance must use independent labeled records; '
@@ -344,7 +347,7 @@ def main(argv=None):
                                  f"{len(overlap['same_groups'])} same groups")
             if not overlap['manifest_found']:
                 print('Warning: no training index: independence cannot be checked',file=sys.stderr)
-            scores=independent_permutation_importance(model,data,repeats=args.repeats,
+            scores=independent_permutation_importance(model,data,grouped=args.grouped,repeats=args.repeats,
                                                        n_jobs=args.jobs)
             args.out.parent.mkdir(parents=True,exist_ok=True)
             write_importance_tsv(scores,args.out)
