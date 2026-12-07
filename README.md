@@ -108,7 +108,7 @@ python run.py evaluate --model results/holdout/model --data results/holdout/held
 python -m pytest -q
 ```
 
-See [validation details](SCIENTIFIC_VALIDATION.md), [optional plotting commands](PLOTTING.md), and [manuscript reproducibility](MANUSCRIPT_REPRODUCIBILITY.md) for reference. COCONUT is available under the GNU Lesser General Public License, version 3 or later. See [COPYING.LESSER](COPYING.LESSER).
+See [validation details](SCIENTIFIC_VALIDATION.md) and [optional plotting commands](PLOTTING.md). COCONUT is available under the GNU Lesser General Public License, version 3 or later. See [COPYING.LESSER](COPYING.LESSER).
 
 ## Build the HTML documentation
 

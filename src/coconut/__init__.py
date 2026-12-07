@@ -1,8 +1,4 @@
-"""Modern, retrainable COCONUT: coiled-coil orientation and geometric modeling.
-
-This is a new implementation inspired by COCONUT v2, not a verified reproduction
-of the v2 model scores. See SCIENTIFIC_VALIDATION.md.
-"""
+"""Coiled-coil orientation prediction and Cα structure modeling."""
 from .data import Dimer, read_ccplus, read_dimers_tsv
 from .training import make_pipeline, cross_validate, train_model
 from .inference import predict_pair, scan_alignments

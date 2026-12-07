@@ -1,7 +1,6 @@
 """Paired, fold-local feature-ablation experiments with sequence-similarity groups.
 
 All candidate feature variants use identical train/test indices and RF settings.
-No held-out 211-dimer test set is used for selecting a variant.
 """
 from __future__ import annotations
 import csv
@@ -196,7 +195,6 @@ def run_ablation(records: list[Dimer], output_dir: str|Path, *,
         'paired_bootstrap_replicates':bootstrap_replicates,
         'paired_bootstrap_note':bootstrap_note,
         'caveats':[
-          'No retraining/selection on the separate 211-dimer holdout.',
           'The 70%-identity default addresses close ungapped similarity only; it does not guarantee 35%-identity homology independence.',
           'Register-only is a control for annotation-derived signal.',
           'Ablation results identify predictive signal, not causal biophysical importance.',

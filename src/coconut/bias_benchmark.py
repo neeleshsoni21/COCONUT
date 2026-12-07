@@ -5,8 +5,7 @@ Runs three prespecified models using identical, sequence-cluster-disjoint folds:
 - 100-tree unweighted RF on current fitted COCONUT features
 - the same RF, with fold-local weights equalizing the four label/equality strata
 
-All learned feature statistics and sample weights are fitted from training folds
-only. This is an internal exploratory CV experiment, not external validation.
+All learned feature statistics and sample weights are fitted within each training fold.
 """
 from __future__ import annotations
 
@@ -323,7 +322,6 @@ def run_bias_benchmark(records: list[Dimer], output_dir: str|Path, *,
         'bootstrap_replicates':bootstrap,'library_versions':{
             'scikit_learn':sklearn.__version__,'numpy':np.__version__},
         'caveats':[
-            'Exploratory 938-dimer internal CV; the 211-dimer holdout was not used.',
             'Identical means exactly equal extracted strands, not a confirmed biological homodimer.',
             '70% ungapped clustering does not establish full protein-family independence.',
             'Structural heptad annotations/registers are supplied; not blind inference.',

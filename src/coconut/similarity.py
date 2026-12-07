@@ -160,7 +160,7 @@ def cluster_dimers(records: list[Dimer], *, identity: float=.70,
 
 
 def holdout_cluster_audit(train: list[Dimer], test: list[Dimer], **kwargs) -> dict:
-    """Do not use this to tune on the held-out labels; labels are unused."""
+    """Count holdout dimers linked to training by the sequence grouping rules."""
     records=list(train)+list(test)
     result=cluster_dimers(records,**kwargs)
     train_set=set(result.ids[:len(train)])

@@ -1,4 +1,4 @@
-"""Command-line application: python -m coconut_ng or `coconut`."""
+"""Command-line application for COCONUT."""
 from __future__ import annotations
 import argparse
 from pathlib import Path
@@ -15,12 +15,11 @@ from .interpretation import independent_permutation_importance,write_importance_
 from .similarity import cluster_dimers,holdout_cluster_audit
 from .ablation import run_ablation,VARIANTS
 from .bias_benchmark import run_bias_benchmark
-from .manuscript import reproduce_legacy_cv
 
 
 def _dataset(p, require_labels=True):
     if p.is_dir():
-        return read_ccplus(p, legacy_trim=False)  # label-neutral preparation for safe training
+        return read_ccplus(p)
     return read_dimers_tsv(p,require_labels=require_labels)
 
 
@@ -28,19 +27,11 @@ def build_parser():
     parser=argparse.ArgumentParser(prog='coconut',description='Retrainable COCONUT orientation and Cα modeling toolkit')
     parser.add_argument('--version',action='version',version=f'COCONUT {__version__}')
     sub=parser.add_subparsers(dest='command',required=True)
-    data=sub.add_parser('prepare',help='convert legacy eight-file CC+ dataset to readable TSV')
+    data=sub.add_parser('prepare',help='convert the eight-file CC+ dataset to TSV')
     data.add_argument('--input',required=True,type=Path)
     data.add_argument('--out',required=True,type=Path)
-    data.add_argument('--legacy-trim',action='store_true',help='historical label-dependent trimming; NOT suitable for leak-safe CV')
 
-    original=sub.add_parser('reproduce-manuscript',help='reproduce HISTORICAL reported RF metrics; global-feature leakage caveat')
-    original.add_argument('--out',type=Path,default=Path('results/manuscript_reproduction'))
-    original.add_argument('--matrix',type=Path,help='original 114-feature matrix from the legacy archive')
-    original.add_argument('--folds',type=int,nargs='+',choices=(2,5,10),default=[2,5,10])
-    original.add_argument('--jobs',type=int,default=2)
-    original.add_argument('--seed',type=int,default=1)
-
-    train=sub.add_parser('train',help='refit leakage-safe feature extractor and Random Forest')
+    train=sub.add_parser('train',help='fit the feature extractor and Random Forest with grouped validation')
     train.add_argument('--data',required=True,type=Path,help='CC+ folder or labeled TSV')
     train.add_argument('--out',required=True,type=Path)
     train.add_argument('--folds',type=int,default=5)
@@ -51,8 +42,7 @@ def build_parser():
     train.add_argument('--identity',type=float,default=.70,help='sequence clustering identity when --groups sequence')
     train.add_argument('--coverage',type=float,default=.80,help='sequence clustering minimum shorter-strand coverage')
     train.add_argument('--min-aligned',type=int,default=11)
-    train.add_argument('--no-cv',action='store_true',help='fast exploratory fit; no CV claim')
-    train.add_argument('--allow-label-trimmed-tsv',action='store_true',help='EXPLORATORY ONLY: override documented unsafe input provenance')
+    train.add_argument('--no-cv',action='store_true',help='fit the deployment model only')
 
     clustering=sub.add_parser('cluster',help='group dimers by PDB and ungapped sequence similarity')
     clustering.add_argument('--data',required=True,type=Path)
@@ -62,7 +52,7 @@ def build_parser():
     clustering.add_argument('--min-aligned',type=int,default=11)
 
     ablate=sub.add_parser('ablate',help='compare molecular feature groups on identical held-out CV folds')
-    ablate.add_argument('--data',required=True,type=Path,help='TRAINING split only, not final holdout')
+    ablate.add_argument('--data',required=True,type=Path,help='labeled training data for cross-validation')
     ablate.add_argument('--out',required=True,type=Path)
     ablate.add_argument('--groups',choices=('sequence','pdb','none'),default='sequence')
     ablate.add_argument('--identity',type=float,default=.70)
@@ -76,7 +66,7 @@ def build_parser():
     ablate.add_argument('--variants',nargs='+',choices=VARIANTS,default=list(VARIANTS))
 
     bias=sub.add_parser('benchmark-bias',help='paired logistic vs standard RF vs stratum-weighted RF on identical CV folds')
-    bias.add_argument('--data',required=True,type=Path,help='938-row training TSV; do not use the 211 holdout')
+    bias.add_argument('--data',required=True,type=Path,help='labeled training data for cross-validation')
     bias.add_argument('--out',required=True,type=Path)
     bias.add_argument('--fold-assignments',type=Path,help='existing ablation fold_assignments.tsv to guarantee identical folds')
     bias.add_argument('--folds',type=int,default=5)
@@ -123,7 +113,7 @@ def build_parser():
     model.add_argument('--sequence',help='one sequence repeated for all strands')
     model.add_argument('--sequences',help='comma-separated per-strand sequences (overrides --sequence)')
     model.add_argument('--strands',type=int,default=2)
-    model.add_argument('--parameters',type=Path,help='legacy .par file')
+    model.add_argument('--parameters',type=Path,help='coiled-coil geometry .par file')
     model.add_argument('--register',default='a')
     model.add_argument('--out',required=True,type=Path)
     importance=sub.add_parser('importance',help='permutation feature importance on independent labeled dimers')
@@ -181,16 +171,6 @@ def build_parser():
     allp.add_argument('--out-dir',required=True,type=Path)
     allp.add_argument('--format',choices=('png','pdf','svg'),default='png')
 
-    manuscript=plot_sub.add_parser('manuscript',
-        help='reproduce legacy v2 manuscript plotting settings and restore original PDFs')
-    manuscript.add_argument('--legacy-zip',type=Path,required=True,
-        help='COCONUT_v2.zip or figure-only input ZIP containing archived plots and source distributions')
-    manuscript.add_argument('--data',type=Path,
-        help='optional data/ccplus_legacy for legacy-style Figure 1D/E')
-    manuscript.add_argument('--out-dir',type=Path,required=True)
-    manuscript.add_argument('--originals-only',action='store_true',
-        help='only recover byte-identical original v2 PDF panels; do not regenerate')
-
     return parser
 
 
@@ -201,15 +181,6 @@ def main(argv=None):
             from .plotting import (plot_alignment,plot_heatmaps,plot_density,
                                    plot_dataset,plot_validation,plot_importance)
             outputs=[]
-            if args.plot_type=='manuscript':
-                from .manuscript_plots import make_manuscript_figures
-                report=make_manuscript_figures(
-                    args.legacy_zip,args.out_dir,data_dir=args.data,
-                    originals_only=args.originals_only)
-                print(f"Recovered {report['archived_originals_n']} original figure PDFs")
-                print(f"Regenerated {report['regenerated_n']} legacy-styled plots")
-                print(f"Provenance: {args.out_dir / 'provenance.json'}")
-                return
             if args.plot_type=='alignment':
                 outputs=[plot_alignment(args.input,args.out,orientation=args.orientation,
                                         chain_tsv=args.chain,max_segments=args.max_segments)]
@@ -233,20 +204,15 @@ def main(argv=None):
                 if args.scan:
                     outputs.append(plot_alignment(args.scan,out/f'alignment.{args.format}'))
             for path in outputs:print(f'Wrote plot: {path}')
-        elif args.command=='reproduce-manuscript':
-            report=reproduce_legacy_cv(out=args.out,folds=args.folds,jobs=args.jobs,
-                                       matrix=args.matrix,seed=args.seed)
-            for k,v in report['folds'].items():
-                print(f'{k}-fold historic: mean ACC={v["mean_fold_accuracy"]:.5f}, MCC={v["mean_fold_mcc"]:.5f}')
-            print('WARNING: Historic metrics use globally precomputed features; not leakage-free.')
-            print(f'Report: {args.out / "legacy_cv_report.json"}')
         elif args.command=='prepare':
-            records=read_ccplus(args.input,legacy_trim=args.legacy_trim) if args.input.is_dir() else _dataset(args.input)
+            records = _dataset(args.input)
+            provenance = {'label_dependent_trimming': False, 'protocol': 'label_neutral'}
+            input_manifest = args.input.with_name(args.input.name + '.provenance.json')
+            if args.input.is_file() and input_manifest.is_file():
+                provenance.update(json.loads(input_manifest.read_text()))
+            provenance.update(source=str(args.input), n_dimers=len(records))
             args.out.parent.mkdir(parents=True,exist_ok=True)
             write_dimers_tsv(records,args.out)
-            provenance={'source':str(args.input),'label_dependent_trimming':bool(args.legacy_trim),
-                        'protocol':'legacy_label_trimmed' if args.legacy_trim else 'label_neutral',
-                        'n_dimers':len(records)}
             manifest=args.out.with_name(args.out.name+'.provenance.json')
             manifest.write_text(json.dumps(provenance,indent=2)+'\n')
             print(f'Wrote {len(records)} dimers to {args.out}; provenance: {manifest}')
@@ -311,15 +277,12 @@ def main(argv=None):
                 manifest=args.data.with_name(args.data.name+'.provenance.json')
                 if manifest.is_file():
                     provenance=json.loads(manifest.read_text())
-                    if provenance.get('label_dependent_trimming') and not args.allow_label_trimmed_tsv:
+                    if provenance.get('label_dependent_trimming'):
                         raise ValueError('TSV was prepared using orientation-label-dependent trimming. '
-                                         'Use the original CC+ directory with train, or label-neutral prepare. '
-                                         'For historical exploratory runs only, pass --allow-label-trimmed-tsv.')
+                                         'Train on the CC+ directory or prepare a TSV from untrimmed input.')
                     print('Input TSV provenance: '+str(provenance.get('protocol','unknown')),flush=True)
                 else:
-                    print('WARNING: TSV preprocessing provenance not verified; avoid legacy label-trimmed TSV for leak-safe claims.',file=sys.stderr)
-                if args.allow_label_trimmed_tsv:
-                    print('WARNING: label-trimmed input allowed for exploratory work; validation is NOT label-neutral.',file=sys.stderr)
+                    print('WARNING: TSV provenance unavailable. Use inputs prepared independently of the orientation label.',file=sys.stderr)
             if args.groups=='none' and not args.no_cv:
                 print('WARNING: ungrouped CV can split related structures; prefer --groups sequence.',file=sys.stderr)
             if args.groups=='sequence':

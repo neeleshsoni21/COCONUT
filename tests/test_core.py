@@ -11,12 +11,12 @@ from coconut.geometry import CoiledCoilParameters,build_ca_model,write_ca_pdb
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def test_legacy_cc_dataset_counts():
-    rows=read_ccplus(ROOT/'data/ccplus_legacy',legacy_trim=True)
+def test_ccplus_dataset_counts():
+    rows=read_ccplus(ROOT/'data/ccplus_legacy')
     assert len(rows)==1149
     assert Counter(d.label for d in rows)=={-1:897,1:252}
-    assert sum(len(hex_pairs(d,1)) for d in rows if d.label==1)==1516
-    assert sum(len(hex_pairs(d,-1)) for d in rows if d.label==-1)==3424
+    assert sum(len(hex_pairs(d,1)) for d in rows if d.label==1)==1626
+    assert sum(len(hex_pairs(d,-1)) for d in rows if d.label==-1)==3680
 
 
 def test_heptad_and_validation():

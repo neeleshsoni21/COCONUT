@@ -1,9 +1,7 @@
-"""Fitted, fold-local COCONUT frequency/KDE feature extraction.
+"""Heptad-pair frequency and atomic-density features for orientation prediction.
 
-Scientific ancestry: COCONUT v2's heptad-specific residue frequencies and
-'ad(a)/d(ad)' side-chain atomic-density heuristics. This implementation fixes
-underflow using log-likelihoods and learns all statistics from fit() alone.
-It is NOT byte-for-byte identical to historical precomputed RF features.
+The transformer learns its statistics from its training input and uses
+log-likelihoods for the atomic-density scores.
 """
 from __future__ import annotations
 from collections import defaultdict
@@ -40,12 +38,12 @@ def hex_pairs(d: Dimer, orientation: int) -> list[HexPair]:
     """Enumerate overlapping 'ada' and 'dad' three-core-site windows.
 
     The input sequences remain N->C. Physical second-strand indices are
-    reversed for antiparallel geometry (as in v2).
+    reversed for antiparallel geometry.
     """
     if orientation not in (1,-1): raise ValueError('orientation must be 1 or -1')
     s1,h1,s2,h2 = d.seq1,d.hep1,d.seq2,d.hep2
     if orientation==-1:
-        # legacy antiparallel generator bounds each strand at first/last a/d
+        # Bound each strand by its first and last core heptad positions.
         ix1=[i for i,c in enumerate(h1) if c in 'ad']
         ix2=[i for i,c in enumerate(h2) if c in 'ad']
         if not ix1 or not ix2: return []
@@ -89,7 +87,7 @@ def core_pairs(d: Dimer, orientation: int):
 
 
 def pair_counts(d: Dimer, label: int):
-    """Reproduce the directional adjacent/edge categories in the legacy source."""
+    """Yield core and edge residue pairs by directional heptad category."""
     s1,h1,s2,h2=d.seq1,d.hep1,d.seq2,d.hep2
     if len(s1)!=len(s2): return
     n=len(s1)
@@ -162,7 +160,7 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
         self.kde_={}
         from collections import Counter
         counts=Counter(int(a) for a in y)
-        # v2 used equal priors even though the number of AP dimers is higher.
+        # Use equal orientation priors for the feature likelihoods.
         self.priors_={1:0.5,-1:0.5}
         density={key:[] for key in ((1,'ada'),(1,'dad'),(-1,'ada'),(-1,'dad'))}
         seen={key:set() for key in density}
@@ -185,13 +183,12 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
             self.frequencies_[cat]={(a,b):(freq.get((a,b),0.)+self.smoothing)/denom
                                     for a in AA_ORDER for b in AA_ORDER}
             if cat in ('aa','dd','ee','gg','eg'):
-                # symmetric frequency lookup as historical COCONUT (sums both
-                # directions off-diagonal, but only counts once on diagonal).
+                # Sum both directions off the diagonal for symmetric pairs.
                 src=self.frequencies_[cat].copy()
                 for a in AA_ORDER:
                     for b in AA_ORDER:
                         if a!=b:self.frequencies_[cat][(a,b)]=src[(a,b)]+src[(b,a)]
-        # Replicate legacy AP model fitting: one KDE for both AP hex types.
+        # Pool both antiparallel hex types for density estimation.
         ap_values=list(density[(-1,'ada')])+list(density[(-1,'dad')])
         density[(-1,'ada')]=ap_values
         density[(-1,'dad')]=ap_values
@@ -200,7 +197,6 @@ class CoiledCoilFeatures(BaseEstimator, TransformerMixin):
                 self.kde_[k]=None
                 continue
             arr=np.array(values,dtype=float).reshape(-1,1)
-            # sklearn 'scott' uses n**(-1/(d+4)), as in legacy v2.
             self.kde_[k]=KernelDensity(kernel='gaussian',bandwidth='scott').fit(arr)
         self.training_stats_={'dimers':len(data),'parallel':counts[1],
                               'antiparallel':counts[-1],

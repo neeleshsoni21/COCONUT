@@ -1,8 +1,4 @@
-"""Parametric Crick-style coiled-coil C-alpha locus from historical COCONUT.
-
-Supports parallel, idealized n-stranded assemblies only. No experimental
-side-chain/atom model, loop prediction, relaxation or fitting is implied.
-"""
+"""Crick-style Cα coordinates for idealized parallel coiled coils."""
 from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,8 +50,7 @@ class CoiledCoilParameters:
 def build_ca_model(sequences: list[str],params: CoiledCoilParameters) -> list[np.ndarray]:
     """Generate parallel helix coordinates, one (N,3) array per strand.
 
-    All input strands run N->C and are equal length. Antiparallel geometry
-    is *not* implemented: do not swap N/C order to pretend it is physical.
+    Supply equal-length strands in N-to-C order.
     """
     if len(sequences)!=params.strands:
         raise ValueError(f'{params.strands} sequences required')
@@ -82,7 +77,7 @@ def build_ca_model(sequences: list[str],params: CoiledCoilParameters) -> list[np
         y=(params.radius_major*np.sin(angle)
            +params.radius_minor*np.sin(angle)*np.cos(theta)
            +params.radius_minor*np.cos(alpha)*np.cos(angle)*np.sin(theta))
-        # matches v2's unphased minor-helix z offset
+        # The axial offset uses the minor-helix phase before the register shift.
         z=params.rise*t-params.radius_minor*np.sin(alpha)*np.sin(w1*t)
         out.append(np.column_stack((x,y,z)))
     return out

@@ -1,4 +1,4 @@
-"""Validated CC+ legacy dataset loading and the public TSV interchange format."""
+"""Validated CC+ dataset loading and the public TSV interchange format."""
 from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,29 +45,12 @@ def is_contiguous(heptads: str) -> bool:
                for a,b in zip(heptads,heptads[1:]))
 
 
-def _trim_like_v2(rec: Dimer) -> Dimer:
-    """Keep legacy terminal trimming for apples-to-apples dataset inclusion.
-
-    IMPORTANT: historical trimming uses known label and is therefore
-    appropriate only for the *structural input dataset*, not for blind input.
-    """
-    a,b,c,d = rec.seq1,rec.hep1,rec.seq2,rec.hep2
-    if b[0] == 'a' and b[-1] != 'd':
-        if rec.label == 1: a,b,c,d = a[:-4],b[:-4],c[:-4],d[:-4]
-        else: a,b,c,d = a[:-4],b[:-4],c[4:],d[4:]
-    elif b[0] == 'd' and b[-1] != 'a':
-        if rec.label == 1: a,b,c,d = a[:-3],b[:-3],c[:-3],d[:-3]
-        else: a,b,c,d = a[:-3],b[:-3],c[3:],d[3:]
-    return Dimer(rec.id,a,b,c,d,rec.label,rec.group)
-
-
 def read_ccplus(directory: str | Path, *, max_redundancy: float = 35,
-                min_length: int = 11, max_length: int = 100,
-                legacy_trim: bool = False) -> list[Dimer]:
-    """Read bundled eight CC+ legacy two-strand files (sequence identity cutoff).
+                min_length: int = 11, max_length: int = 100) -> list[Dimer]:
+    """Read dimers from the eight CC+ files at the requested redundancy cutoff.
 
-    Records represent two adjacent source lines; follows v2's first-two per
-    <pdb>_<coiledcoilID> grouping and duplicate-key merge precedence.
+    The first two source rows for each PDB and coiled-coil ID supply the strand
+    sequences and heptad registers.
     """
     directory=Path(directory)
     if not directory.is_dir(): raise FileNotFoundError(directory)
@@ -88,7 +71,7 @@ def read_ccplus(directory: str | Path, *, max_redundancy: float = 35,
                 ident='_'.join(row[0].split('_')[:2])
                 if len(local.get(ident,[]))<2:
                     local.setdefault(ident,[]).append((row[2].strip(),row[3].strip()))
-            entries.update(local)  # matches legacy dict merge precedence
+            entries.update(local)  # Later files take precedence for duplicate IDs.
         label=1 if orientation=="parallel" else -1
         for ident,parts in entries.items():
             if len(parts)!=2: continue
@@ -99,10 +82,8 @@ def read_ccplus(directory: str | Path, *, max_redundancy: float = 35,
                 continue
             if any(s[i]=='X' for s,h in parts for i,t in enumerate(h) if t in 'adeg'):
                 continue
-            rec=Dimer(ident,s1,h1,s2,h2,label,ident.split('_')[0])
-            if legacy_trim: rec=_trim_like_v2(rec)
-            # legacy P and AP merges are keyed by id; AP overwrites P if same key
-            collected[ident]=rec
+            # Antiparallel records take precedence for IDs in both classes.
+            collected[ident]=Dimer(ident,s1,h1,s2,h2,label,ident.split('_')[0])
     return list(collected.values())
 
 

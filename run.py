@@ -20,8 +20,6 @@ def main() -> None:
     root = Path(__file__).resolve().parent
     source = root / "src"
 
-    # The original v0.1.0 rebuild uses `coconut_ng`. Also support local
-    # checkouts renamed to `coconut`, as in `python -m coconut`.
     if (source / "coconut").is_dir():
         package = "coconut"
     elif (source / "coconut_ng").is_dir():

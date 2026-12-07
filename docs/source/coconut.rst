@@ -30,11 +30,7 @@ Validation and figures
 
 .. automodule:: coconut.interpretation
 
-.. automodule:: coconut.manuscript
-
 .. automodule:: coconut.plotting
-
-.. automodule:: coconut.manuscript_plots
 
 Command-line interface
 ----------------------

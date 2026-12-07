@@ -46,7 +46,7 @@ def _mpl():
 
 def _records(path):
     path=Path(path)
-    return read_ccplus(path,legacy_trim=False) if path.is_dir() else read_dimers_tsv(path,require_labels=True)
+    return read_ccplus(path) if path.is_dir() else read_dimers_tsv(path,require_labels=True)
 
 
 def _save(fig, path, dpi=180):
@@ -90,7 +90,7 @@ def plot_alignment(input_tsv, output, *, orientation='both', chain_tsv=None,
     fig,axes=plt.subplots(1,len(kinds),figsize=(7.0*len(kinds),5.7),squeeze=False,
                           layout='constrained')
     norm=colors.Normalize(vmin=0,vmax=1)
-    cmap=plt.get_cmap('cool')  # legacy alignment color family
+    cmap=plt.get_cmap('cool')
     chain=[]
     if chain_tsv:
         chain=_read_tsv(chain_tsv,required)
@@ -190,7 +190,7 @@ def plot_heatmaps(data, output_dir, *, fmt='png', dpi=180):
         for orientation, label in orientations.items():
             fig, axes = plt.subplots(2, 3, figsize=(9.6, 6.35), layout='constrained')
             for axis, pair in zip(axes.flat, panel_order[orientation]):
-                # Matrix rows are the first heptad, which is the horizontal axis in the paper.
+                # Transpose so the first heptad is on the horizontal axis.
                 grouped = frequencies[orientation, pair][np.ix_(order, order)]
                 image = axis.imshow(grouped.T, origin='lower',
                                     interpolation='nearest', cmap='YlGnBu', norm=norm)

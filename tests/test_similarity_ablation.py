@@ -61,7 +61,7 @@ def test_ablation_identical_folds_and_artifacts(tmp_path):
         assert not (train & test)
 
 
-def test_no_ads_switch_and_legacy_default():
+def test_no_ads_switch_and_default_features():
     from coconut.features import CoiledCoilFeatures
     all_rows=read_ccplus(ROOT/'data/ccplus_legacy')
     records=[d for d in all_rows if d.label==1][:8]+[d for d in all_rows if d.label==-1][:8]

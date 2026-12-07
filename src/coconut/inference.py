@@ -35,10 +35,10 @@ class Residue:
 
 
 def load_pcoil(path: str | Path, *, cutoff: float = 0.2) -> list[Residue]:
-    """Read legacy four-column Paircoil/PCOIL: position amino-acid heptad probability.
+    """Read four-column Paircoil/PCOILS annotations in position order.
 
-    Rows below cutoff are marked unannotated, not assigned a guessed heptad.
-    Normalize other PCOIL variants to these columns with '#' comment headers.
+    The columns are position, amino acid, heptad, and confidence. Rows below
+    the cutoff are marked unannotated.
     """
     out=[]
     for lineno,line in enumerate(Path(path).read_text().splitlines(),1):
@@ -104,8 +104,8 @@ def chain_alignments(rows: list[dict], *, orientation: str='parallel',
                      gap_penalty: float=0.01) -> list[dict]:
     """Choose an ordered, non-overlapping, orientation-consistent chain.
 
-    Lightweight replacement for graph traceback. This is a heuristic weighted
-    chain, *not* an exact reproduction of v2's networkx graph algorithm.
+    Select a chain from the supplied windows by maximizing the summed scores
+    with a penalty for unequal gaps between the strands.
     """
     selected=[r for r in rows if r['orientation']==orientation]
     selected.sort(key=lambda r:(r['end1'],r['end2']))
