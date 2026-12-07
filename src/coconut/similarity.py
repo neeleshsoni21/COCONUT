@@ -4,7 +4,7 @@ This is not a general protein-homology detector or MMseqs2 replacement. Each
 coiled-coil chain is a short contiguous helix; we test ungapped overlap identity
 with a coverage constraint. A pair of dimers are linked if ANY strand is similar,
 plus all records from the same original PDB are linked. Transitive components
-are inseparable in cross-validation. See SCIENTIFIC_VALIDATION.md.
+are inseparable in cross-validation. See the validation commands in README.md.
 """
 from __future__ import annotations
 from collections import defaultdict, Counter

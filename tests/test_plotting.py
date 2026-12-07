@@ -38,6 +38,7 @@ def test_importance_labels_each_input_and_keeps_ads_visible(tmp_path, monkeypatc
         'ADS KDE likelihood (parallel)',
     ]
     assert len(axis.patches) == 4
+    assert len({bar.get_facecolor() for bar in axis.patches}) == 1
 
 
 def test_plot_subcommands_and_alignment(tmp_path):

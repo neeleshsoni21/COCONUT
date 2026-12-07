@@ -1,5 +1,4 @@
-include COPYING COPYING.LESSER environment.yml run.py
-include SCIENTIFIC_VALIDATION.md PLOTTING.md RELEASE_NOTES.md
+include README.md COPYING COPYING.LESSER environment.yml run.py
 include data/ccplus_legacy/ReadMe.txt data/ccplus_legacy/*_dimers_redundant_*.txt
 include examples/*.fasta examples/*.par examples/2zta_pcoils.out examples/run_demo.sh
 include scripts/make_ccnut_validation_split.py

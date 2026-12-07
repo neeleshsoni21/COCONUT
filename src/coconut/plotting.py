@@ -418,7 +418,7 @@ def plot_importance(input_tsv, output, *, top=20, include_ads=False, dpi=180):
     positions = np.arange(len(labels))
     ax.barh(positions, [float(row['balanced_accuracy_drop_mean']) for row in selected],
             xerr=[float(row['balanced_accuracy_drop_sd']) for row in selected],
-            color=['#8465a6' if name in ads_inputs else '#668db4' for name in names],
+            color='#668db4',
             capsize=2)
     ax.set_yticks(positions, labels)
     ax.invert_yaxis()

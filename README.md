@@ -24,7 +24,32 @@ conda install -c conda-forge matplotlib
 bash examples/run_demo.sh
 ```
 
-The demo trains a model in `results/demo/`, predicts an example, scans 2ZTA, and generates dimer and trimer Cα PDB files. It writes holdout metrics to `results/holdout/test_metrics.json` and individual feature importance to `results/importance.tsv`. With Matplotlib installed, it exports PDF, PNG, and SVG figures to `results/figures/`. Pass an output directory, for example `bash examples/run_demo.sh results/demo-check`, to keep runs separate. The [validation guide](SCIENTIFIC_VALIDATION.md) gives the commands for all three fold counts.
+The demo trains a model in `results/demo/`, predicts an example, scans 2ZTA, and generates dimer and trimer Cα PDB files. It writes holdout metrics to `results/holdout/test_metrics.json` and individual feature importance to `results/importance.tsv`. With Matplotlib installed, it exports PDF, PNG, and SVG figures to `results/figures/`. Pass an output directory, for example `bash examples/run_demo.sh results/demo-check`, to keep runs separate.
+
+### Reproduce the validation runs
+
+Run the demo, software tests, and the three grouped cross-validation runs from the repository root.
+
+```bash
+conda activate ccnut
+bash examples/run_demo.sh
+python -m pytest -q
+
+for folds in 2 5 10; do
+  python run.py train --data data/ccplus_legacy \
+    --out "results/validation/cv-$folds" --folds "$folds" --jobs 2
+done
+```
+
+The table gives pooled metrics from all out-of-fold predictions on 1,149 dimers in 637 groups. The verified environment used Python 3.11.18, NumPy 2.4.6, SciPy 1.17.1, and scikit-learn 1.9.1. Each run used 100 trees and seed 1.
+
+| Folds | Accuracy | Balanced accuracy | MCC | ROC-AUC |
+| --- | ---: | ---: | ---: | ---: |
+| 2 | 0.879025 | 0.845477 | 0.663580 | 0.918823 |
+| 5 | 0.885117 | 0.843672 | 0.672536 | 0.926043 |
+| 10 | 0.880766 | 0.848019 | 0.668462 | 0.923555 |
+
+Each `cv_report.json` also reports the confusion matrix and metrics for each fold. The manuscript's mean fold metrics weight each fold equally. These estimates use structure-derived heptad assignments. See [cross-validation plots](#cross-validation-plots) to plot the saved predictions.
 
 ## Train or retrain a model
 
@@ -32,7 +57,7 @@ The demo trains a model in `results/demo/`, predicts an example, scans 2ZTA, and
 python run.py train --data data/ccplus_legacy --out results/demo --jobs 2
 ```
 
-The defaults are five sequence-grouped folds, 100 trees, and seed 1. Each fold fits its own residue frequencies, density estimators, and classifier. Training then refits a model on the full input dataset.
+The defaults are five sequence-grouped folds, 100 trees, and seed 1. Grouping links records from the same PDB or with ungapped strand matches at 70% identity, 80% shorter-strand coverage, and at least 11 aligned residues. Each fold fits its own residue frequencies, density estimators, and classifier. Training then refits a model on the full input dataset.
 
 The 122 inputs include core residue-pair frequencies, orientation scores, ADS packing contrasts, adjacent packing differences, and valid hex-pair counts.
 
@@ -62,7 +87,7 @@ python run.py scan --model results/demo \
   --out results/2zta_windows.tsv
 ```
 
-`predict` prints JSON with orientation-class scores. `scan` reads position, amino acid, heptad, and confidence columns from the annotation files and writes ranked candidate windows to a TSV.
+`predict` prints JSON with orientation-class scores. `scan` reads position, amino acid, heptad, and confidence columns from the annotation files and writes ranked candidate windows to a TSV. The optional chaining heuristic selects nonoverlapping windows.
 
 ## Generate structures
 
@@ -110,13 +135,78 @@ python run.py evaluate --model results/holdout/model --data results/holdout/held
   --out results/holdout/test_metrics.json
 ```
 
+## Regenerate plots
+
+Run these commands from the repository root with Matplotlib installed in the `ccnut` environment. Plots and tables are saved under the Git-ignored `results/` directory.
+
+### Current dataset plots
+
+```bash
+conda activate ccnut
+
+for format in pdf png svg; do
+  python run.py plot all --data data/ccplus_legacy \
+    --out-dir results/validation/dataset --format "$format"
+done
+```
+
+This reads the supplied dataset directly and writes four figures in each format.
+
+- `dataset_distributions` shows segment lengths and hex-pair counts. Antiparallel bars are drawn first so the parallel bars remain visible.
+- `ads_density` shows the atomic-density score distributions for parallel and antiparallel `ada` and `dad` hex pairs.
+- `parallel_residue_heatmaps` and `antiparallel_residue_heatmaps` show residue-pair frequencies on a shared scale. Both axes group residues by side-chain chemistry in the order aliphatic (`AVILM`), aromatic (`FYW`), glycine and proline (`GP`), polar uncharged (`STCNQ`), basic (`HKR`), and acidic (`DE`).
+
+The heatmap counts and normalized frequencies are in `residue_pair_frequencies.tsv`. To add alignment or validation plots to the bundle, supply `--scan` or `--oof` with the corresponding TSV.
+
+### Cross-validation plots
+
+Run [the validation commands](#reproduce-the-validation-runs) to generate the prediction TSVs.
+
+```bash
+for folds in 2 5 10; do
+  for format in pdf png svg; do
+    python run.py plot validation --data data/ccplus_legacy \
+      --oof "results/validation/cv-$folds/cv_out_of_fold.tsv" \
+      --out-dir "results/validation/cv-$folds/plots" --format "$format"
+  done
+done
+```
+
+The output contains the ROC curve, confusion matrix, orientation-score scatter, and accuracy by segment length.
+
+### Alignment maps
+
+Plot the candidate windows from the demo scan. To show more candidates, rerun `scan` with a larger `--top` value first.
+
+```bash
+python run.py plot alignment --input results/2zta_windows.tsv \
+  --out results/figures/2zta_alignment.pdf
+```
+
+Parallel and antiparallel windows appear in separate panels with N-to-C axes. Color shows the Random Forest orientation score. Pass `--chain CHAIN.tsv` to overlay windows selected by the chaining heuristic.
+
+### Feature importance
+
+Use the demo's model and held-out dimers to recompute individual feature importance and replot it.
+
+```bash
+python run.py importance --model results/holdout/model \
+  --data results/holdout/heldout_dimers.tsv --repeats 20 --jobs 2 \
+  --out results/importance.tsv
+
+for format in pdf png svg; do
+  python run.py plot importance --input results/importance.tsv \
+    --out "results/figures/importance.$format" --top 20
+done
+```
+
+Each bar shows the mean decrease in held-out balanced accuracy after shuffling one input. Error bars show the standard deviation across shuffles. ADS labels distinguish phased contrast from the absolute difference between adjacent packing scores. The TSV contains all 122 inputs. Use `--top 122` to show them all.
+
 ## Run the software tests
 
 ```bash
 python -m pytest -q
 ```
-
-See [validation details](SCIENTIFIC_VALIDATION.md) and [optional plotting commands](PLOTTING.md). COCONUT is available under the GNU Lesser General Public License, version 3 or later. See [COPYING.LESSER](COPYING.LESSER).
 
 ## Build the HTML documentation
 
@@ -128,3 +218,7 @@ make -C docs html
 ```
 
 Open `docs/build/html/index.html` to browse the generated documentation.
+
+## License
+
+COCONUT is available under the GNU Lesser General Public License, version 3 or later. See [COPYING.LESSER](COPYING.LESSER).
