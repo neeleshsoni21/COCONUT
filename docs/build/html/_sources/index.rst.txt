@@ -10,6 +10,7 @@ Welcome to COCONUT's documentation!
    :maxdepth: 2
    :caption: Contents:
 
+   usage
    modules
 
 
