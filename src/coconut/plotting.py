@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import csv
+from itertools import combinations
 from pathlib import Path
 import re
 
@@ -235,6 +236,41 @@ def plot_heatmaps(data, output_dir, *, fmt='png', dpi=180):
     return result
 
 
+def _write_ads_ttests(samples, labels, output):
+    """Report nominal Welch tests on deduplicated ADS scores and Holm-adjusted p-values."""
+    from scipy.stats import ttest_ind_from_stats
+
+    groups = [(orientation, phase) for orientation in (1, -1) for phase in ('ada', 'dad')]
+    rows = []
+    for left, right in combinations(groups, 2):
+        a, b = samples[left], samples[right]
+        row = {'group_1': labels[left], 'group_2': labels[right], 'n_1': len(a), 'n_2': len(b),
+               'mean_1': float(np.mean(a)) if a else None,
+               'mean_2': float(np.mean(b)) if b else None}
+        if min(len(a), len(b)) >= 2:
+            sd_a, sd_b = np.std(a, ddof=1), np.std(b, ddof=1)
+            if sd_a > 0 or sd_b > 0:
+                test = ttest_ind_from_stats(row['mean_1'], sd_a, len(a),
+                                            row['mean_2'], sd_b, len(b),
+                                            equal_var=False, alternative='two-sided')
+                row.update(t_statistic=float(test.statistic), p_value=float(test.pvalue))
+        rows.append(row)
+
+    tested = sorted((row for row in rows if 'p_value' in row), key=lambda row: row['p_value'])
+    adjusted = 0.0
+    for index, row in enumerate(tested):
+        adjusted = max(adjusted, min(1.0, (len(tested) - index) * row['p_value']))
+        row['p_holm'] = adjusted
+
+    table = output.with_name(f'{output.stem}_pairwise_ttests.tsv')
+    fields = ['group_1', 'group_2', 'n_1', 'n_2', 'mean_1', 'mean_2',
+              't_statistic', 'p_value', 'p_holm']
+    with table.open('w', newline='') as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields, delimiter='\t')
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def plot_density(data, output, *, dpi=180):
     """Plot the deduplicated ADS density for each orientation and phase."""
     records = _records(data)
@@ -264,13 +300,15 @@ def plot_density(data, output, *, dpi=180):
         ax.set(xlabel='Atomic density score (ADS)', ylabel='Density', title='Atomic density scores',
                xlim=(min(-4, lo), max(4, hi)), ylim=(0, None))
         ax.legend(loc='upper left', frameon=False, fontsize=9)
-        return _save(fig, output, dpi)
+        output = _save(fig, output, dpi)
+    _write_ads_ttests(samples, {key: style[0] for key, style in styles.items()}, output)
+    return output
 
 
 def plot_dataset(data, output, *, dpi=180):
     records=_records(data)
     plt,_,_=_mpl()
-    fig,ax=plt.subplots(1,2,figsize=(11,4.5),layout='constrained')
+    fig,ax=plt.subplots(1,2,figsize=(7,4.5),layout='constrained')
     colors={1:'#55a69b',-1:'#d88780'}
     names={1:'Parallel',-1:'Antiparallel'}
     for ori in (-1, 1):

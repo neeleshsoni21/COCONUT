@@ -6,12 +6,13 @@ import pytest
 
 pytest.importorskip('matplotlib')
 from matplotlib.colors import SymLogNorm
+from scipy.stats import ttest_ind
 from coconut import plotting
 from coconut.plotting import (plot_alignment, plot_heatmaps, plot_density,
                               plot_dataset, plot_validation, plot_importance)
 from coconut.cli import build_parser
 from coconut.data import read_ccplus
-from coconut.features import CoiledCoilFeatures
+from coconut.features import CoiledCoilFeatures, fit_ads_densities
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -89,11 +90,29 @@ def test_dataset_plots(tmp_path, monkeypatch):
     assert [text.get_text() for text in density.get_legend().get_texts()] == [
         'Antiparallel ada-dad', 'Antiparallel dad-ada', 'Parallel ada', 'Parallel dad',
     ]
-    features = CoiledCoilFeatures(pool_antiparallel_ads=False).fit(read_ccplus(data))
+    records = read_ccplus(data)
+    features = CoiledCoilFeatures(pool_antiparallel_ads=False).fit(records)
     groups = ((-1, 'ada'), (-1, 'dad'), (1, 'ada'), (1, 'dad'))
     for line, key in zip(density.lines, groups, strict=True):
         expected = np.exp(features.kde_[key].score_samples(line.get_xdata()[:, None]))
         np.testing.assert_allclose(line.get_ydata(), expected)
+
+    with (tmp_path / 'density_pairwise_ttests.tsv').open() as stream:
+        comparisons = list(csv.DictReader(stream, delimiter='\t'))
+    assert len(comparisons) == 6
+    assert len({frozenset([row['group_1'], row['group_2']]) for row in comparisons}) == 6
+    samples, _ = fit_ads_densities(records, [d.label for d in records], pool_antiparallel=False)
+    by_label = {line.get_label(): samples[key] for line, key in zip(density.lines, groups, strict=True)}
+    for row in comparisons:
+        a, b = by_label[row['group_1']], by_label[row['group_2']]
+        expected = ttest_ind(a, b, equal_var=False)
+        assert (int(row['n_1']), int(row['n_2'])) == (len(a), len(b))
+        np.testing.assert_allclose(float(row['t_statistic']), expected.statistic, rtol=1e-12)
+        np.testing.assert_allclose(float(row['p_value']), expected.pvalue, rtol=1e-12, atol=0)
+    ordered = sorted(comparisons, key=lambda row: float(row['p_value']))
+    raw = np.array([float(row['p_value']) for row in ordered])
+    adjusted = np.minimum(1, np.maximum.accumulate(np.arange(6, 0, -1) * raw))
+    np.testing.assert_allclose([float(row['p_holm']) for row in ordered], adjusted, rtol=1e-12, atol=0)
 
     norms = []
     residue_order = 'AVILMFYWGPSTCNQHKRDE'

@@ -154,7 +154,7 @@ done
 This reads the supplied dataset directly and writes four figures in each format.
 
 - `dataset_distributions` shows segment lengths and hex-pair counts. Antiparallel bars are drawn first so the parallel bars remain visible.
-- `ads_density` shows four distributions, with duplicate windows removed within each group. The antiparallel `ada`-`dad` and `dad`-`ada` measurements have separate curves, as do parallel `ada` and `dad`. Model training uses a pooled antiparallel density.
+- `ads_density` shows four distributions, with duplicate windows removed within each group. The antiparallel `ada`-`dad` and `dad`-`ada` measurements have separate curves, as do parallel `ada` and `dad`. Model training uses a pooled antiparallel density. The companion `ads_density_pairwise_ttests.tsv` reports six two-sided Welch tests of mean ADS on the deduplicated window scores, with raw and Holm-adjusted p-values. Overlapping windows from a dimer can remain dependent after deduplication, so these window-level p-values are exploratory.
 - `parallel_residue_heatmaps` and `antiparallel_residue_heatmaps` show residue-pair frequencies on a shared scale. Both axes group residues by side-chain chemistry in the order aliphatic (`AVILM`), aromatic (`FYW`), glycine and proline (`GP`), polar uncharged (`STCNQ`), basic (`HKR`), and acidic (`DE`).
 
 The heatmap counts and normalized frequencies are in `residue_pair_frequencies.tsv`. To add alignment or validation plots to the bundle, supply `--scan` or `--oof` with the corresponding TSV.
