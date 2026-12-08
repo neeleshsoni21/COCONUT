@@ -1,0 +1,167 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>coconut &mdash; COCONUT 1.0.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=8d563738"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="COCONUT API reference" href="coconut.html" />
+    <link rel="prev" title="Welcome to COCONUT’s documentation!" href="index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            COCONUT
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">coconut</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="coconut.html">COCONUT API reference</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">COCONUT</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">coconut</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/modules.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="coconut">
+<h1>coconut<a class="headerlink" href="#coconut" title="Link to this heading"></a></h1>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="coconut.html">COCONUT API reference</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="coconut.html#module-coconut.data">Data and model training</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.data.Dimer"><code class="docutils literal notranslate"><span class="pre">Dimer</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.data.read_ccplus"><code class="docutils literal notranslate"><span class="pre">read_ccplus()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.data.read_dimers_tsv"><code class="docutils literal notranslate"><span class="pre">read_dimers_tsv()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.CoiledCoilFeatures"><code class="docutils literal notranslate"><span class="pre">CoiledCoilFeatures</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.HexPair"><code class="docutils literal notranslate"><span class="pre">HexPair</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.ads_window_features"><code class="docutils literal notranslate"><span class="pre">ads_window_features()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.core_pairs"><code class="docutils literal notranslate"><span class="pre">core_pairs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.fit_ads_densities"><code class="docutils literal notranslate"><span class="pre">fit_ads_densities()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.hex_pairs"><code class="docutils literal notranslate"><span class="pre">hex_pairs()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.features.pair_counts"><code class="docutils literal notranslate"><span class="pre">pair_counts()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.similarity.SequenceClusters"><code class="docutils literal notranslate"><span class="pre">SequenceClusters</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.similarity.cluster_dimers"><code class="docutils literal notranslate"><span class="pre">cluster_dimers()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.similarity.holdout_cluster_audit"><code class="docutils literal notranslate"><span class="pre">holdout_cluster_audit()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.similarity.overlaps_at_identity"><code class="docutils literal notranslate"><span class="pre">overlaps_at_identity()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.training.check_external_overlap"><code class="docutils literal notranslate"><span class="pre">check_external_overlap()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.training.cross_validate"><code class="docutils literal notranslate"><span class="pre">cross_validate()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.training.load_model"><code class="docutils literal notranslate"><span class="pre">load_model()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.training.make_pipeline"><code class="docutils literal notranslate"><span class="pre">make_pipeline()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.training.train_model"><code class="docutils literal notranslate"><span class="pre">train_model()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="coconut.html#module-coconut.inference">Prediction and structure building</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.Residue"><code class="docutils literal notranslate"><span class="pre">Residue</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.chain_alignments"><code class="docutils literal notranslate"><span class="pre">chain_alignments()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.load_pcoil"><code class="docutils literal notranslate"><span class="pre">load_pcoil()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.pcoil_windows"><code class="docutils literal notranslate"><span class="pre">pcoil_windows()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.predict_pair"><code class="docutils literal notranslate"><span class="pre">predict_pair()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.inference.scan_alignments"><code class="docutils literal notranslate"><span class="pre">scan_alignments()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.geometry.CoiledCoilParameters"><code class="docutils literal notranslate"><span class="pre">CoiledCoilParameters</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.geometry.build_ca_model"><code class="docutils literal notranslate"><span class="pre">build_ca_model()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.structure_compare.kabsch_rmsd"><code class="docutils literal notranslate"><span class="pre">kabsch_rmsd()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="coconut.html#module-coconut.ablation">Validation and figures</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.ablation.AblationFeatures"><code class="docutils literal notranslate"><span class="pre">AblationFeatures</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.ablation.run_ablation"><code class="docutils literal notranslate"><span class="pre">run_ablation()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.bias_benchmark.BasicSequenceDescriptors"><code class="docutils literal notranslate"><span class="pre">BasicSequenceDescriptors</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.bias_benchmark.inverse_stratum_weights"><code class="docutils literal notranslate"><span class="pre">inverse_stratum_weights()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.interpretation.independent_permutation_importance"><code class="docutils literal notranslate"><span class="pre">independent_permutation_importance()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.plotting.plot_alignment"><code class="docutils literal notranslate"><span class="pre">plot_alignment()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.plotting.plot_density"><code class="docutils literal notranslate"><span class="pre">plot_density()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.plotting.plot_heatmaps"><code class="docutils literal notranslate"><span class="pre">plot_heatmaps()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.plotting.plot_importance"><code class="docutils literal notranslate"><span class="pre">plot_importance()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="coconut.html#coconut.plotting.plot_validation"><code class="docutils literal notranslate"><span class="pre">plot_validation()</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="coconut.html#module-coconut.cli">Command-line interface</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="index.html" class="btn btn-neutral float-left" title="Welcome to COCONUT’s documentation!" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="coconut.html" class="btn btn-neutral float-right" title="COCONUT API reference" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2024, Neelesh Soni.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
