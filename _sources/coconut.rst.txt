@@ -1,31 +1,38 @@
-coconut package
-===============
+COCONUT API reference
+=====================
 
-Subpackages
------------
+Data and model training
+-----------------------
 
-.. toctree::
-   :maxdepth: 4
+.. automodule:: coconut.data
 
-   coconut.Externals
-   coconut.example
-   coconut.src
+.. automodule:: coconut.features
 
-Submodules
-----------
+.. automodule:: coconut.similarity
 
-coconut.version module
+.. automodule:: coconut.training
+
+Prediction and structure building
+---------------------------------
+
+.. automodule:: coconut.inference
+
+.. automodule:: coconut.geometry
+
+.. automodule:: coconut.structure_compare
+
+Validation and figures
 ----------------------
 
-.. automodule:: coconut.version
-   :members:
-   :undoc-members:
-   :show-inheritance:
+.. automodule:: coconut.ablation
 
-Module contents
----------------
+.. automodule:: coconut.bias_benchmark
 
-.. automodule:: coconut
-   :members:
-   :undoc-members:
-   :show-inheritance:
+.. automodule:: coconut.interpretation
+
+.. automodule:: coconut.plotting
+
+Command-line interface
+----------------------
+
+.. automodule:: coconut.cli
