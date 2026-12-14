@@ -2,7 +2,7 @@
 
 COCONUT predicts parallel or antiparallel orientation for coiled-coil dimers with annotated heptad registers, scans pairs of sequences for candidate alignments, and builds idealized parallel Cα structures. The bundled CC+ dataset contains 1,149 labeled dimers and is ready for training.
 
-## Documentation
+## [Documentation](https://neeleshsoni21.github.io/COCONUT/)
 
 [Read the COCONUT documentation](https://neeleshsoni21.github.io/COCONUT/)
 
