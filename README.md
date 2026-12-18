@@ -6,7 +6,7 @@ COCONUT predicts parallel or antiparallel orientation for coiled-coil dimers wit
 
 [Read the COCONUT documentation](https://neeleshsoni21.github.io/COCONUT/)
 
-[Related publication:]([https://neeleshsoni21.github.io/COCONUT/](https://www.biorxiv.org/content/10.1101/2024.03.25.586698v2.full.pdf+html)
+[Related publication](https://www.biorxiv.org/content/10.1101/2024.03.25.586698v2.full.pdf+html)
 
 
 ## Setup
